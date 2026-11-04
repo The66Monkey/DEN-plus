@@ -1,0 +1,7 @@
+services:
+  nextcloud:
+    volumes:
+      - /srv/den/media/ebook-inbox:/mnt/audiobook-inbox:z
+  nextcloud-cron:
+    volumes:
+      - /srv/den/media/ebook-inbox:/mnt/audiobook-inbox:z

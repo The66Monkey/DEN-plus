@@ -1,0 +1,13 @@
+[Unit]
+Description=Apply and verify DEN+ NVIDIA power limit
+After=systemd-modules-load.service nvidia-persistenced.service
+Before=docker.service den-ai-ollama.service
+ConditionPathExists=/etc/den-plus/nvidia-power.env
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/den-plus/nvidia-power.env
+ExecStart=/usr/bin/bash /srv/den/plus/deployment/templates/nvidia-power-limit.sh
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,28 @@
+[Unit]
+Description=DEN+ offline ebook-to-audiobook queue
+After=docker.service
+RequiresMountsFor=/srv/den/media
+ConditionPathExists=/etc/den-plus/audiobooks.env
+
+[Service]
+Type=oneshot
+User=den-tts
+Group=den-tts
+SupplementaryGroups=render video
+EnvironmentFile=/etc/den-plus/audiobooks.env
+ExecStart=/opt/den-tts/run --root /srv/den/audiobooks
+TimeoutStartSec=infinity
+TimeoutStopSec=30
+KillMode=control-group
+Nice=15
+CPUQuota=200%
+MemoryMax=3G
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ReadOnlyPaths=/srv/den/media/ebook-inbox
+# Keep staging and output on one mount so publishing can use atomic rename.
+ReadWritePaths=/srv/den/audiobooks/state /srv/den/media

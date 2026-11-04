@@ -1,0 +1,2 @@
+kokoro-tts==2.3.2
+onnxruntime==1.20.1

@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+for script in bin/den-plus install.sh lib/*.sh templates/*.sh tools/*.sh tests/*.sh; do bash -n "$script"; done
+shellcheck --severity=warning -x -P "$ROOT" bin/den-plus install.sh lib/*.sh templates/*.sh tools/*.sh tests/*.sh
+bash tests/integration.sh
+bash tests/backup.sh
+bash tests/compose.sh
+bash tests/import-models.sh
+python3 tests/audiobooks.py
+bash bin/den-plus --help >/dev/null
+bash install.sh --help >/dev/null
+printf 'All DEN+ local checks passed. No live services were changed.\n'

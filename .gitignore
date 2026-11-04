@@ -1,0 +1,10 @@
+.env
+*.pyc
+__pycache__/
+.venv/
+private/
+*.gguf
+*.onnx
+*.bin
+*.mp3
+*.wav

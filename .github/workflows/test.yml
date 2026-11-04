@@ -1,0 +1,22 @@
+name: DEN-plus checks
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check out compatible core DEN
+        uses: actions/checkout@v5
+        with:
+          repository: The66Monkey/DEN
+          path: core-den
+      - name: Install test dependencies
+        run: sudo apt-get update && sudo apt-get install -y jq openssl shellcheck ffmpeg
+      - name: Verify separate integration and narration queue
+        env:
+          DEN_CORE_CHECKOUT: ${{ github.workspace }}/core-den
+        run: bash tests/run.sh

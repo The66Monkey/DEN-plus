@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+ACTION="${1:-help}"
+[[ $# == 0 ]] || shift
+if [[ "$ACTION" == help || "$ACTION" == --help || "$ACTION" == -h ]]; then
+    cat <<'EOF'
+DEN+: separate AI and offline audiobook add-on
+Usage: sudo den-plus <command>
+  setup                   Provision enabled features and core integration
+  start | stop | check    Manage only DEN+ services
+  ai-setup | ai-status    Provision/chat model status
+  audiobooks-setup        Provision narration and voice preview
+  audiobooks-status       Show conversion state and errors
+  audiobooks-run          Start an inbox check asynchronously
+  audiobooks-retry        Retry failed inputs, retain successful output
+  resume-backup           Restore interrupted backup's prior service state
+  power-setup             Apply configured NVIDIA power policy
+EOF
+    exit 0
+fi
+[[ "$EUID" == 0 ]] || { echo 'Run DEN+ with sudo.' >&2; exit 1; }
+[[ $# == 0 ]] || { echo 'This command takes no arguments.' >&2; exit 1; }
+umask 077
+source "$ROOT/lib/core.sh"
+DATA_DIR=/srv/den
+[[ -f "$CORE_DIR/lib/core.sh" ]] || { echo 'Core DEN is missing.' >&2; exit 1; }
+source "$CORE_DIR/lib/core.sh"
+source "$CORE_DIR/lib/deploy.sh"
+require_core
+DEPLOY_DIR="$CORE_DIR"
+read_settings "$CORE_DIR/.env"
+read_plus_settings "$PLUS_DIR/.env"
+DEPLOY_DIR="$PLUS_DIR"
+source "$ROOT/lib/ai.sh"
+source "$ROOT/lib/audiobooks.sh"
+source "$ROOT/lib/integration.sh"
+case "$ACTION" in
+    hook-prepare|hook-start|hook-stop|hook-check|hook-before-backup|hook-after-backup) ;;
+    *)
+        exec 9>/run/lock/den.lock
+        flock -n 9 || fail 'Another DEN/DEN+ operation is running.'
+        ;;
+esac
+case "$ACTION" in
+    setup)
+        plus_prepare
+        write_integration
+        if [[ "$AI_ENABLED" == yes ]]; then ai_setup; fi
+        if [[ "$AUDIOBOOKS_ENABLED" == yes ]]; then audiobooks_setup; fi
+        ;;
+    start|hook-start) plus_start ;;
+    stop|hook-stop) plus_stop ;;
+    hook-prepare) plus_prepare ;;
+    check|hook-check)
+        ai_health_check
+        if [[ "$AI_ENABLED" == yes ]]; then plus_compose exec -T openwebui curl -fsS http://172.30.44.1:28413/health >/dev/null; fi
+        audiobooks_health_check
+        ;;
+    hook-before-backup) before_backup ;;
+    hook-after-backup|resume-backup) after_backup ;;
+    ai-setup) write_integration; ai_setup ;;
+    ai-status) ai_status ;;
+    power-setup) configure_nvidia_power ;;
+    audiobooks-setup) write_integration; audiobooks_setup ;;
+    audiobooks-status) audiobooks_status ;;
+    audiobooks-run)
+        [[ "$AUDIOBOOKS_ENABLED" == yes ]] || fail 'Audiobooks are disabled.'
+        systemctl start --no-block den-audiobooks.service
+        ;;
+    audiobooks-retry)
+        [[ "$AUDIOBOOKS_ENABLED" == yes ]] || fail 'Audiobooks are disabled.'
+        audiobooks_stop
+        runuser -u den-tts -- /opt/den-tts/run --retry
+        audiobooks_start
+        systemctl start --no-block den-audiobooks.service
+        ;;
+    *) fail "Unknown DEN+ command: $ACTION" ;;
+esac

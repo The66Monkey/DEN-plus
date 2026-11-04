@@ -1,0 +1,10 @@
+[Unit]
+Description=Reapply DEN+ NVIDIA power limit after GPU resets
+
+[Timer]
+OnBootSec=15s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

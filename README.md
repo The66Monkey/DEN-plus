@@ -1,0 +1,48 @@
+# DEN+ (temporary name: DEN-plus)
+
+A **standalone add-on** for [core DEN](https://github.com/The66Monkey/DEN),
+hosted on [local Forgejo](https://git.scandinavianhacking.dedyn.io/The66Monkey/DEN-plus).
+Core DEN stays focused on files, photos, media, Git and private networking.
+This repository owns the extra AI workflows:
+
+- Private **Open WebUI + local Ollama**, with optional workstation Ollama through
+  an SSH reverse tunnel.
+- Offline **Kokoro ebook narration**: Nextcloud Audiobook Inbox -> MP3 tracks ->
+  Jellyfin Books library.
+- Optional persistent NVIDIA board power limits.
+
+No cloud inference or subscription is enabled. Setup downloads software/model
+assets; narration runs without external networking. The source repository is
+public by choice; deployment secrets stay private, as do LAN/VPN services.
+
+## Start here
+
+1. Install **core DEN 1.2.0 or newer** with generic add-on integration.
+2. Read [installation](docs/installation.md). Use a private settings file;
+   never put secrets or deployment data in this Git repository.
+3. For an existing enhanced DEN or standalone lab, read
+   [migration](docs/migration.md) **before updating the live core**.
+
+```bash
+sudo bash install.sh /path/to/den-plus.env
+sudo den-plus ai-status
+sudo den-plus audiobooks-status
+```
+
+The installer only provisions explicitly enabled features. It uses a separate
+CLI and settings under `/srv/den/plus/deployment`, included in DEN backups.
+It does not fork or duplicate DEN's base application stack.
+
+## Guides
+
+- [AI, GPU memory and workstation model selection](docs/ai.md)
+- [Offline audiobooks and narrator previews](docs/audiobooks.md)
+- [Backup, recovery and separate updates](docs/operations.md)
+- [Validation and test limits](docs/testing.md)
+
+**Repository split status:** software/documentation are separated; the existing
+server is deliberately unchanged. Its old commands remain until an explicit
+migration. The add-on installer is tested with local/mocked integration checks;
+the separated installer has not been deployed to that server.
+
+Software: [MIT](LICENSE). Documentation: [CC BY 4.0](LICENSE-docs).
