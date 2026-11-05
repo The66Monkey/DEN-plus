@@ -14,17 +14,20 @@ sudo den-plus audiobooks-status
 
 Integrated core start/stop/check dispatches to DEN+'s trusted private hook.
 The hook runs while DEN holds its lock and never calls `den` recursively.
-WebUI belongs to the separate den-plus Compose project. Narration only contributes
-Nextcloud inbox mounts to the core Compose project; Jellyfin remains core-owned.
+WebUI belongs to the separate den-plus Compose project. Stalwart and LAMP run
+in DEN's core Compose project so Traefik can route mail TLS and the private
+website. Narration only contributes Nextcloud inbox mounts; Jellyfin remains
+core-owned.
 
 ## Backups
 
 Use `sudo den backup`. Its `before-backup` hook records the currently running
 WebUI, native Ollama, narration timer/worker before stopping them; `after-backup`
-restores that exact state even after snapshot failure. A stopped model server
-is not automatically started. Runtime profiles/work staging are excluded;
-ebooks, finished audio, records, models, secrets and add-on deployment remain
-inside `/srv/den` snapshots.
+restores that exact state even after snapshot failure. DEN then stops its core
+Compose project, including enabled Stalwart and LAMP services, while snapshotting.
+A stopped model server is not automatically started. Runtime profiles/work
+staging are excluded; ebooks, finished audio, records, models, mail, website
+files, secrets and add-on deployment remain inside `/srv/den` snapshots.
 
 If a backup was interrupted, inspect `/srv/den/cache/addons/den-plus-backup-state`
 and the journal,
@@ -58,10 +61,11 @@ Recovery has local/mocked coverage, not a full destructive live-server drill.
 
 ## Disable
 
-Stop DEN+ before setting a feature to `no`, then run `den-plus setup`. Remove
-Nextcloud's inbox mount before disabling its Compose mount. Inputs, audio,
-models and accounts are never automatically deleted. Run `sudo den start`
-to apply the changed Nextcloud container mounts. Setup disables the disabled
-feature's native units so it cannot restart on boot. An empty NVIDIA cap leaves
-the previously applied policy in place; explicitly retire its unit/timer only
-after reviewing the resulting hardware state.
+Stop core DEN with `sudo den stop` before setting a Compose feature to `no`,
+then run `den-plus setup`. Remove Nextcloud's inbox mount before disabling its
+Compose mount. Inputs, audio,
+models, mail and website files are never automatically deleted. Run
+`sudo den start` to apply changed Compose services and mounts. Setup disables
+the disabled feature's native units so it cannot restart on boot. An empty
+NVIDIA cap leaves the previously applied policy in place; explicitly retire
+its unit/timer only after reviewing the resulting hardware state.

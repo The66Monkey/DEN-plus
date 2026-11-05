@@ -14,6 +14,14 @@ read_plus_settings() {
     AUDIOBOOKS_VOICE=af_heart
     AUDIOBOOKS_LANG=en-us
     AUDIOBOOKS_DEVICE=auto
+    LAMP_ENABLED=yes
+    STALWART_ENABLED=yes
+    SMTP_BIND_ADDRESS=0.0.0.0
+    SMTP_PORT=25
+    MAILBOX_BIND_ADDRESS=0.0.0.0
+    MAILBOX_SUBMISSION_PORT=465
+    MAILBOX_IMAPS_PORT=993
+    STALWART_SETUP_PORT=18082
     NVIDIA_POWER_LIMIT_W=
     NVIDIA_GPU_ID=0
     [[ -f "$file" && ! -L "$file" ]] || fail 'DEN+ settings must be a regular file.'
@@ -22,14 +30,15 @@ read_plus_settings() {
         [[ "$line" == *=* ]] || fail 'Use unquoted KEY=value lines in DEN+ settings.'
         key="${line%%=*}"; value="${line#*=}"
         case "$key" in
-            AI_ENABLED|AI_MODEL|AI_REMOTE_OLLAMA_URL|AUDIOBOOKS_ENABLED|AUDIOBOOKS_USER|AUDIOBOOKS_VOICE|AUDIOBOOKS_LANG|AUDIOBOOKS_DEVICE|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) ;;
+            AI_ENABLED|AI_MODEL|AI_REMOTE_OLLAMA_URL|AUDIOBOOKS_ENABLED|AUDIOBOOKS_USER|AUDIOBOOKS_VOICE|AUDIOBOOKS_LANG|AUDIOBOOKS_DEVICE|LAMP_ENABLED|STALWART_ENABLED|SMTP_BIND_ADDRESS|SMTP_PORT|MAILBOX_BIND_ADDRESS|MAILBOX_SUBMISSION_PORT|MAILBOX_IMAPS_PORT|STALWART_SETUP_PORT|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) ;;
             *) fail "Unknown DEN+ setting: $key" ;;
         esac
         [[ ! -v "seen[$key]" ]] || fail "Duplicate DEN+ setting: $key"
         seen[$key]=1
         printf -v "$key" '%s' "$value"
     done < "$file"
-    [[ "$AI_ENABLED" =~ ^(yes|no)$ && "$AUDIOBOOKS_ENABLED" =~ ^(yes|no)$ ]] || fail 'Feature switches must be yes or no.'
+    [[ "$AI_ENABLED" =~ ^(yes|no)$ && "$AUDIOBOOKS_ENABLED" =~ ^(yes|no)$ &&
+        "$LAMP_ENABLED" =~ ^(yes|no)$ && "$STALWART_ENABLED" =~ ^(yes|no)$ ]] || fail 'Feature switches must be yes or no.'
     [[ "$AI_MODEL" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$ ]] || fail 'AI_MODEL must be an Ollama tag without whitespace.'
     [[ -z "$AI_REMOTE_OLLAMA_URL" || "$AI_REMOTE_OLLAMA_URL" =~ ^http://127\.0\.0\.1:([1-9][0-9]{0,4})$ ]] || fail 'Workstation endpoint must use HTTP localhost with an explicit port.'
     if [[ -n "$AI_REMOTE_OLLAMA_URL" ]]; then
@@ -40,6 +49,25 @@ read_plus_settings() {
     [[ "$AUDIOBOOKS_VOICE" =~ ^[a-z]{2}_[a-z]+$ ]] || fail 'Use a Kokoro voice name.'
     [[ "$AUDIOBOOKS_LANG" =~ ^[a-z]{2,3}(-[a-z]{2})?$ ]] || fail 'Use a Kokoro language code.'
     [[ "$AUDIOBOOKS_DEVICE" =~ ^(auto|cpu|cuda)$ ]] || fail 'AUDIOBOOKS_DEVICE must be auto, cpu or cuda.'
+    local address octet port
+    local -a octets=()
+    for address in "$SMTP_BIND_ADDRESS" "$MAILBOX_BIND_ADDRESS"; do
+        [[ "$address" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || fail 'Stalwart bind addresses must be IPv4 addresses.'
+        IFS=. read -r -a octets <<< "$address"
+        for octet in "${octets[@]}"; do
+            (( 10#$octet <= 255 )) || fail 'Stalwart bind addresses must be valid IPv4 addresses.'
+        done
+    done
+    local -A used_ports=()
+    for port in "$SMTP_PORT" "$MAILBOX_SUBMISSION_PORT" "$MAILBOX_IMAPS_PORT" "$STALWART_SETUP_PORT"; do
+        [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] && (( 10#$port <= 65535 )) ||
+            fail 'Stalwart ports must be whole numbers from 1 to 65535.'
+        [[ ! -v "used_ports[$((10#$port))]" ]] || fail 'Stalwart host ports must be distinct.'
+        used_ports[$((10#$port))]=1
+    done
+    for port in 22 53 80 443; do
+        [[ ! -v "used_ports[$port]" ]] || fail "Stalwart host port $port conflicts with a DEN service."
+    done
     [[ -z "$NVIDIA_POWER_LIMIT_W" || "$NVIDIA_POWER_LIMIT_W" =~ ^[1-9][0-9]{1,2}$ ]] || fail 'Power cap must be empty or a whole number from 10 to 999.'
     [[ "$NVIDIA_GPU_ID" =~ ^([0-9]+|GPU-[a-fA-F0-9-]+)$ ]] || fail 'Use an NVIDIA GPU index or UUID.'
 }

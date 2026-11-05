@@ -14,6 +14,8 @@ Usage: sudo den-plus <command>
   audiobooks-status       Show conversion state and errors
   audiobooks-run          Start an inbox check asynchronously
   audiobooks-retry        Retry failed inputs, retain successful output
+  lamp-setup              Enable/configure the private LAMP site
+  stalwart-setup          Enable/configure Stalwart mail
   resume-backup           Restore interrupted backup's prior service state
   power-setup             Apply configured NVIDIA power policy
 EOF
@@ -63,6 +65,7 @@ case "$ACTION" in
     ai-status) ai_status ;;
     power-setup) configure_nvidia_power ;;
     audiobooks-setup) write_integration; audiobooks_setup ;;
+    lamp-setup|stalwart-setup) plus_prepare; write_integration ;;
     audiobooks-status) audiobooks_status ;;
     audiobooks-run)
         [[ "$AUDIOBOOKS_ENABLED" == yes ]] || fail 'Audiobooks are disabled.'

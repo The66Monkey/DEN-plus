@@ -24,10 +24,22 @@ cp -a "$ROOT/templates" "$PLUS_DIR/"
 cp "$CORE_CHECKOUT/templates/merge-routes.jq" "$CORE_DIR/templates/"
 read_settings "$CORE_CHECKOUT/config/example.env"
 read_plus_settings "$ROOT/config/example.env"
-[[ "$AI_ENABLED" == no && "$AUDIOBOOKS_ENABLED" == no && "$AUDIOBOOKS_DEVICE" == auto ]]
+[[ "$AI_ENABLED" == no && "$AUDIOBOOKS_ENABLED" == no && "$AUDIOBOOKS_DEVICE" == auto &&
+    "$LAMP_ENABLED" == yes && "$STALWART_ENABLED" == yes ]]
+printf '\n' > "$TEMP/empty-settings"
+read_plus_settings "$TEMP/empty-settings"
+[[ "$LAMP_ENABLED" == yes && "$STALWART_ENABLED" == yes ]]
+printf 'LAMP_ENABLED=no\nSTALWART_ENABLED=no\n' > "$TEMP/disabled-settings"
+read_plus_settings "$TEMP/disabled-settings"
+[[ "$LAMP_ENABLED" == no && "$STALWART_ENABLED" == no ]]
+read_plus_settings "$ROOT/config/example.env"
+LAMP_ENABLED=no
+STALWART_ENABLED=no
 for invalid in 'AI_ENABLED=maybe' 'AI_MODEL=bad model' 'DOMAIN=example.net' \
     'AI_REMOTE_OLLAMA_URL=http://192.168.1.2:11434' 'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:65536' \
     'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:11435' 'AUDIOBOOKS_DEVICE=gpu' \
+    'LAMP_ENABLED=maybe' 'STALWART_ENABLED=maybe' 'SMTP_BIND_ADDRESS=999.0.0.1' \
+    'SMTP_PORT=65536' 'STALWART_SETUP_PORT=25' \
     'NVIDIA_POWER_LIMIT_W=5' 'NVIDIA_GPU_ID=invalid'; do
     printf '%s\n' "$invalid" > "$TEMP/settings"
     if (read_plus_settings "$TEMP/settings") >"$TEMP/error" 2>&1; then fail "Accepted invalid setting: $invalid"; fi
@@ -36,6 +48,8 @@ done
 printf 'AI_ENABLED=no\nAI_ENABLED=yes\n' > "$TEMP/settings"
 if (read_plus_settings "$TEMP/settings") >/dev/null 2>&1; then fail 'Accepted duplicate setting.'; fi
 read_plus_settings "$ROOT/config/example.env"
+LAMP_ENABLED=no
+STALWART_ENABLED=no
 AI_ENABLED=yes
 ai_prepare
 cp "$PLUS_DIR/private/ai-webui.env" "$TEMP/secret"
@@ -80,10 +94,26 @@ if FAIL_DNS=1 write_integration >/dev/null 2>&1; then fail 'DNS validation failu
 ! grep -Fxq systemctl:restart\ den-dns.service "$CALLS"
 AI_ENABLED=no
 AUDIOBOOKS_ENABLED=yes
+LAMP_ENABLED=yes
+STALWART_ENABLED=yes
 write_integration
 ! jq -e '.http.routers.ai' "$CORE_DIR/routes.json" >/dev/null
+jq -e '.http.routers.lamp.rule == "Host(`lamp.home.example.net`)" and
+    .http.services.lamp.loadBalancer.servers[0].url == "http://lamp:80" and
+    .tcp.routers["stalwart-mail"].tls.passthrough == true and
+    (.tcp.routers["stalwart-mail"].rule | contains("HostSNI(`mx.home.example.net`)"))' "$CORE_DIR/routes.json" >/dev/null
+grep -Fq 'image: php:8.3-apache' "$CORE_DIR/private/compose-addon.yml"
+grep -Fq 'image: stalwartlabs/stalwart:v1' "$CORE_DIR/private/compose-addon.yml"
+grep -Fq 'name: den-plus-mail-proxy' "$CORE_DIR/private/compose-addon.yml"
+grep -Fxq "host-record=lamp.$DOMAIN,$LAN_IP" "$CORE_DIR/private/dnsmasq.conf"
+grep -Fxq "host-record=mx.$DOMAIN,$LAN_IP" "$CORE_DIR/private/dnsmasq.conf"
+grep -Fxq "host-record=autoconfig.$DOMAIN,$LAN_IP" "$CORE_DIR/private/dnsmasq.conf"
+jq -e '.tcp.services["stalwart-mail"].loadBalancer.servers[0].address == "stalwart-mail-proxy:8443" and
+    .tcp.serversTransports["stalwart-proxy"].proxyProtocol.version == 2' "$CORE_DIR/private/routes-addon.json" >/dev/null
 grep -Fq /mnt/audiobook-inbox "$CORE_DIR/private/compose-addon.yml"
 grep -Fxq "$DATA_DIR/media/.audiobooks-work" "$CORE_DIR/private/backup-excludes"
+LAMP_ENABLED=no
+STALWART_ENABLED=no
 
 MODE=number
 core_compose() {

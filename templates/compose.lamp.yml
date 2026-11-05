@@ -1,0 +1,18 @@
+services:
+  lamp:
+    image: php:8.3-apache
+    restart: unless-stopped
+    volumes:
+      - /srv/den/lamp/www:/var/www/html:z
+    networks: [home]
+    healthcheck:
+      test: [CMD, php, -r, '$$s=@fsockopen("127.0.0.1",80);exit($$s?0:1);']
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: local
+      options:
+        max-size: 10m
+        max-file: '3'

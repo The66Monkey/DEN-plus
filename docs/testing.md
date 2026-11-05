@@ -7,7 +7,8 @@ bash tests/run.sh
 ```
 
 Tests cover separate config validation/defaults, persistent secrets, pinned
-runtime download failure propagation, route/DNS/Compose exports, core delegation,
+runtime download failure propagation, route/DNS/Compose exports including the
+optional LAMP and Stalwart services, core delegation,
 serial queue behavior, upload settling/hash checks, exact phoneme/GPU-memory
 bounds, failed-input persistence/retry, private Nextcloud mount response shapes
 and prior-state backup restoration. Tests never deploy to a live host.

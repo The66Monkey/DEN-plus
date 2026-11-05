@@ -3,6 +3,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/lib/core.sh"
+source "$ROOT/lib/integration.sh"
 TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
 PLUS_DIR="$TEMP/plus"
@@ -24,4 +25,34 @@ jq -e '.name == "den-plus" and (.services | keys == ["openwebui"]) and
 printf '\nAI_REMOTE_OLLAMA_URL=http://127.0.0.1:11434\n' >> "$PLUS_DIR/.env"
 plus_compose config --format json > "$TEMP/remote.json"
 jq -e '.services.openwebui.environment.OLLAMA_BASE_URLS == "http://127.0.0.1:11435;http://127.0.0.1:11434"' "$TEMP/remote.json" >/dev/null
-printf 'DEN+ independent Compose project, private listener and model providers passed.\n'
+read_plus_settings "$PLUS_DIR/.env"
+LAMP_ENABLED=yes
+STALWART_ENABLED=yes
+write_compose_integration "$TEMP/addon.yml"
+cat > "$TEMP/base.yml" <<'EOF'
+name: den
+services:
+  traefik:
+    image: traefik:v3
+    networks:
+      home:
+        ipv4_address: 172.30.44.2
+networks:
+  home:
+    ipam:
+      config:
+        - subnet: 172.30.44.0/24
+EOF
+docker compose --project-name den --env-file "$PLUS_DIR/.env" \
+    -f "$TEMP/base.yml" -f "$TEMP/addon.yml" config --format json > "$TEMP/services.json"
+jq -e '.services.lamp.image == "php:8.3-apache" and
+    .services["stalwart-mail"].image == "stalwartlabs/stalwart:v1" and
+    (.services["stalwart-mail"].ports | any(.[]; if type == "string" then contains(":25:25") else .target == 25 and .published == "25" end)) and
+    (.services["stalwart-mail"].ports | any(.[]; if type == "string" then contains(":465:465") else .target == 465 and .published == "465" end)) and
+    (.services["stalwart-mail"].ports | any(.[]; if type == "string" then contains(":993:993") else .target == 993 and .published == "993" end)) and
+    (.services["stalwart-mail"].ports | any(.[]; if type == "string" then contains("127.0.0.1:18082:8080") else .target == 8080 and .published == "18082" and .host_ip == "127.0.0.1" end))' "$TEMP/services.json" >/dev/null
+jq -e '.services.traefik.networks.home.ipv4_address == "172.30.44.2" and
+    .services.traefik.networks["den-plus-mail-proxy"].ipv4_address == "172.31.254.2" and
+    .services["stalwart-mail"].networks["den-plus-mail-proxy"].aliases == ["stalwart-mail-proxy"] and
+    .networks["den-plus-mail-proxy"].internal == true' "$TEMP/services.json" >/dev/null
+printf 'DEN+ Compose services, isolated mail routing and model providers passed.\n'

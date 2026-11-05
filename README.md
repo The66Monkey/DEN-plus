@@ -3,17 +3,20 @@
 A **standalone add-on** for [core DEN](https://github.com/The66Monkey/DEN),
 hosted on [local Forgejo](https://git.scandinavianhacking.dedyn.io/The66Monkey/DEN-plus).
 Core DEN stays focused on files, photos, media, Git and private networking.
-This repository owns the extra AI workflows:
+This repository owns optional services and workflows:
 
 - Private **Open WebUI + local Ollama**, with optional workstation Ollama through
   an SSH reverse tunnel.
 - Offline **Kokoro ebook narration**: Nextcloud Audiobook Inbox -> MP3 tracks ->
   Jellyfin Books library.
+- **Stalwart mail** with SMTP, IMAPS, submission and administration.
+- A private **PHP/Apache LAMP website** behind DEN's HTTPS edge.
 - Optional persistent NVIDIA board power limits.
 
-No cloud inference or subscription is enabled. Setup downloads software/model
-assets; narration runs without external networking. The source repository is
-public by choice; deployment secrets stay private, as do LAN/VPN services.
+No cloud AI inference or subscription is enabled. Setup downloads
+software/model assets; narration runs without external networking. The source
+repository is public by choice; deployment secrets stay private, as do
+LAN/VPN-only services.
 
 ## Start here
 
@@ -29,14 +32,17 @@ sudo den-plus ai-status
 sudo den-plus audiobooks-status
 ```
 
-The installer only provisions explicitly enabled features. It uses a separate
-CLI and settings under `/srv/den/plus/deployment`, included in DEN backups.
-It does not fork or duplicate DEN's base application stack.
+The installer enables the LAMP website and Stalwart mail by default; AI,
+audiobooks and GPU power policy remain opt-in. It uses a separate CLI and
+settings under `/srv/den/plus/deployment`, included in DEN backups. It does not
+fork or duplicate DEN's base application stack.
 
 ## Guides
 
 - [AI, GPU memory and workstation model selection](docs/ai.md)
 - [Offline audiobooks and narrator previews](docs/audiobooks.md)
+- [Stalwart mail](docs/mail.md)
+- [Private LAMP site](docs/lamp.md)
 - [Backup, recovery and separate updates](docs/operations.md)
 - [Validation and test limits](docs/testing.md)
 

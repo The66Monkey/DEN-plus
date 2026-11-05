@@ -16,29 +16,87 @@ claim_integration() {
     printf '%s\n' "$PLUS_DIR" > "$marker"
 }
 
+write_compose_integration() {
+    local destination="$1"
+    if [[ "$AUDIOBOOKS_ENABLED" != yes && "$LAMP_ENABLED" != yes && "$STALWART_ENABLED" != yes ]]; then
+        printf 'services: {}\n' > "$destination"
+        return
+    fi
+    {
+        printf 'services:\n'
+        if [[ "$AUDIOBOOKS_ENABLED" == yes ]]; then
+            tail -n +2 "$PLUS_DIR/templates/compose.audiobooks.yml" || return 1
+        fi
+        if [[ "$LAMP_ENABLED" == yes ]]; then
+            tail -n +2 "$PLUS_DIR/templates/compose.lamp.yml" || return 1
+        fi
+        if [[ "$STALWART_ENABLED" == yes ]]; then
+            tail -n +2 "$PLUS_DIR/templates/compose.stalwart.yml" |
+                sed -e "s/@SMTP_BIND_ADDRESS@/$SMTP_BIND_ADDRESS/g" \
+                    -e "s/@SMTP_PORT@/$SMTP_PORT/g" \
+                    -e "s/@MAILBOX_BIND_ADDRESS@/$MAILBOX_BIND_ADDRESS/g" \
+                    -e "s/@MAILBOX_SUBMISSION_PORT@/$MAILBOX_SUBMISSION_PORT/g" \
+                    -e "s/@MAILBOX_IMAPS_PORT@/$MAILBOX_IMAPS_PORT/g" \
+                    -e "s/@STALWART_SETUP_PORT@/$STALWART_SETUP_PORT/g" || return 1
+            printf '\nnetworks:\n'
+            cat "$PLUS_DIR/templates/network.stalwart.yml" || return 1
+        fi
+    } > "$destination"
+}
+
 write_integration() (
-    local candidate=''
-    trap '[[ -z "$candidate" ]] || rm -f "$candidate"' EXIT
+    local candidate='' compose_candidate='' hostname
+    trap '[[ -z "$candidate" ]] || rm -f "$candidate"; [[ -z "$compose_candidate" ]] || rm -f "$compose_candidate"' EXIT
     claim_integration || return 1
     candidate="$(mktemp)" || return 1
+    compose_candidate="$(mktemp)" || return 1
+    write_compose_integration "$compose_candidate" || return 1
+    install -m 600 "$compose_candidate" "$CORE_DIR/private/compose-addon.yml" || return 1
     if [[ "$AUDIOBOOKS_ENABLED" == yes ]]; then
-        install -m 600 "$PLUS_DIR/templates/compose.audiobooks.yml" "$CORE_DIR/private/compose-addon.yml" || return 1
         printf '%s/media/.audiobooks-work\n' "$DATA_DIR" > "$CORE_DIR/private/backup-excludes" || return 1
     else
-        printf 'services: {}\n' > "$CORE_DIR/private/compose-addon.yml" || return 1
         : > "$CORE_DIR/private/backup-excludes"
     fi
-    jq -n --arg enabled "$AI_ENABLED" --arg domain "$DOMAIN" '
-        {http: (if $enabled == "yes" then {
-            routers: {ai: {rule: ("Host(`ai." + $domain + "`)"), entryPoints: ["websecure"],
-                service: "ai", middlewares: ["private","headers"], tls: {certResolver:"home"}}},
-            services: {ai: {loadBalancer: {servers:[{url:"http://172.30.44.1:28413"}]}}}
-        } else {} end)}' > "$candidate" || return 1
+    jq -n --arg ai "$AI_ENABLED" --arg lamp "$LAMP_ENABLED" --arg stalwart "$STALWART_ENABLED" --arg domain "$DOMAIN" '
+        {
+            http: (
+                {
+                    routers: (
+                        (if $ai == "yes" then {ai: {rule: ("Host(`ai." + $domain + "`)"), entryPoints: ["websecure"],
+                            service: "ai", middlewares: ["private","headers"], tls: {certResolver:"home"}}} else {} end) +
+                        (if $lamp == "yes" then {lamp: {rule: ("Host(`lamp." + $domain + "`)"), entryPoints: ["websecure"],
+                            service: "lamp", middlewares: ["private","headers"], tls: {certResolver:"home"}}} else {} end)
+                    ),
+                    services: (
+                        (if $ai == "yes" then {ai: {loadBalancer: {servers:[{url:"http://172.30.44.1:28413"}]}}} else {} end) +
+                        (if $lamp == "yes" then {lamp: {loadBalancer: {servers:[{url:"http://lamp:80"}]}}} else {} end)
+                    )
+                }
+            ),
+            tcp: (if $stalwart == "yes" then {
+                routers: {"stalwart-mail": {
+                    rule: ("HostSNI(`mx." + $domain + "`) || HostSNI(`autoconfig." + $domain +
+                        "`) || HostSNI(`autodiscover." + $domain + "`) || HostSNI(`mta-sts." +
+                        $domain + "`) || HostSNI(`ua-auto-config." + $domain + "`)"),
+                    entryPoints: ["websecure"], service: "stalwart-mail", tls: {passthrough:true}}},
+                services: {"stalwart-mail": {loadBalancer: {
+                    servers: [{address:"stalwart-mail-proxy:8443"}], serversTransport:"stalwart-proxy"}}},
+                serversTransports: {"stalwart-proxy": {proxyProtocol: {version:2}}}
+            } else {} end)
+        }' > "$candidate" || return 1
     install -m 600 "$candidate" "$CORE_DIR/private/routes-addon.json" || return 1
     rm -f "$candidate"
     : > "$CORE_DIR/private/dns-addon.conf"
+    if [[ "$LAMP_ENABLED" == yes ]]; then
+        printf 'host-record=lamp.%s,%s\n' "$DOMAIN" "$LAN_IP" >> "$CORE_DIR/private/dns-addon.conf" || return 1
+    fi
+    if [[ "$STALWART_ENABLED" == yes ]]; then
+        for hostname in mx autoconfig autodiscover mta-sts ua-auto-config; do
+            printf 'host-record=%s.%s,%s\n' "$hostname" "$DOMAIN" "$LAN_IP" >> "$CORE_DIR/private/dns-addon.conf" || return 1
+        done
+    fi
     if [[ "$AI_ENABLED" == yes ]]; then
-        printf 'host-record=ai.%s,%s\n' "$DOMAIN" "$LAN_IP" > "$CORE_DIR/private/dns-addon.conf" || return 1
+        printf 'host-record=ai.%s,%s\n' "$DOMAIN" "$LAN_IP" >> "$CORE_DIR/private/dns-addon.conf" || return 1
     fi
     install -m 600 "$PLUS_DIR/templates/addon-hook.sh" "$CORE_DIR/private/addon-hook" || return 1
     core_compose config --quiet || return 1
@@ -53,6 +111,27 @@ write_integration() (
 
 plus_prepare() {
     configure_nvidia_power || return 1
+    if [[ "$LAMP_ENABLED" == yes ]]; then
+        [[ ! -L "$DATA_DIR" && ! -L "$DATA_DIR/lamp" && ! -L "$DATA_DIR/lamp/www" ]] || fail 'LAMP storage paths cannot be symlinks.'
+        install -d -m 755 "$DATA_DIR/lamp/www" || return 1
+        if [[ -z "$(ls -A "$DATA_DIR/lamp/www")" ]]; then
+            cat > "$DATA_DIR/lamp/www/index.html" <<EOF || return 1
+<!doctype html>
+<title>LAMP - DEN+</title>
+<p>The DEN+ LAMP site is running. Replace the files in $DATA_DIR/lamp/www with your site.</p>
+EOF
+            chmod 644 "$DATA_DIR/lamp/www/index.html" || return 1
+        fi
+    fi
+    if [[ "$STALWART_ENABLED" == yes ]]; then
+        local directory
+        for directory in "$DATA_DIR/mail/stalwart/config" "$DATA_DIR/mail/stalwart/data"; do
+            [[ ! -L "$DATA_DIR" && ! -L "$DATA_DIR/mail" && ! -L "$DATA_DIR/mail/stalwart" && ! -L "$directory" ]] ||
+                fail 'Stalwart storage paths cannot be symlinks.'
+            install -d -m 750 "$directory" || return 1
+            chmod 750 "$directory" && chown 2000:2000 "$directory" || return 1
+        done
+    fi
     if [[ "$AI_ENABLED" == yes ]]; then
         ai_prepare || return 1
         if [[ ! -f /etc/systemd/system/den-ai-ollama.service || ! -f /opt/den-ai/ollama-0.40.13/.verified ]]; then

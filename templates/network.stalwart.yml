@@ -1,0 +1,7 @@
+  den-plus-mail-proxy:
+    name: den-plus-mail-proxy
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.254.0/29

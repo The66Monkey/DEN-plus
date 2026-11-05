@@ -25,15 +25,32 @@ AUDIOBOOKS_USER=admin
 AUDIOBOOKS_VOICE=af_heart
 AUDIOBOOKS_LANG=en-us
 AUDIOBOOKS_DEVICE=auto
+LAMP_ENABLED=yes
+STALWART_ENABLED=yes
+SMTP_BIND_ADDRESS=0.0.0.0
+SMTP_PORT=25
+MAILBOX_BIND_ADDRESS=0.0.0.0
+MAILBOX_SUBMISSION_PORT=465
+MAILBOX_IMAPS_PORT=993
+STALWART_SETUP_PORT=18082
 NVIDIA_POWER_LIMIT_W=
 NVIDIA_GPU_ID=0
 ```
+
+LAMP and Stalwart are enabled by default. Set either setting to `no` to disable
+that service. Stalwart's first-run setup listener is always bound to loopback; the configured
+`STALWART_SETUP_PORT` is its host-side tunnel port. SMTP and mailbox ports bind
+to the configured IPv4 addresses. Read the [LAMP](lamp.md) and [mail](mail.md)
+guides before enabling them.
 
 Run `sudo bash install.sh /path/to/den-plus.env`. The settings/deployment land
 under `/srv/den/plus/deployment`, root-private and covered by core backups.
 The CLI symlink is `/usr/local/bin/den-plus`. Existing add-on integration files
 are not overwritten without ownership; conflicting labs/listeners also stop
 installation rather than creating new databases.
+When changing enabled Compose services or port bindings later, run
+`sudo den-plus setup` and `sudo den start` to apply the overlay. Stop core DEN
+before disabling a running service so its old container is removed cleanly.
 
 For migration, `sudo bash install.sh --prepare-only /path/to/den-plus.env`
 stages the deployment without installing runtimes or starting services. Restore
@@ -50,7 +67,8 @@ policy unchanged; removal never raises a previously applied cap. Never assume
 125 W suits every card. The add-on does not install/replace NVIDIA drivers.
 
 See [AI](ai.md) for WebUI account setup, private DNS and workstation tunnels,
-and [audiobooks](audiobooks.md) for a Jellyfin library and narrator preview.
+[audiobooks](audiobooks.md) for a Jellyfin library and narrator preview, and
+[operations](operations.md) for applying settings and backups.
 Verify `sudo den-plus check` and `sudo den check`, real generation and service
 recreation. Installation may require several GB of disk and minutes of downloads.
 
