@@ -12,6 +12,16 @@ serial queue behavior, upload settling/hash checks, exact phoneme/GPU-memory
 bounds, failed-input persistence/retry, private Nextcloud mount response shapes
 and prior-state backup restoration. Tests never deploy to a live host.
 The workstation importer also has mocked registration/skip/failure checks.
+Narration checks cover sentence/dialogue boundaries, abbreviations and decimals,
+punctuation-preferred phoneme splits, exact silence-frame counts, source order,
+and narration-version cache invalidation.
+Regression coverage includes short opening commas that must not be skipped
+and the reported "compared to the upgrade" phrase staying in one inference
+chunk. The punctuation-first revision was also exercised on the live GTX 970
+using an isolated manuscript excerpt: CUDA kernels executed, the largest chunk
+was 95 characters (96-character limit), and the MP3 decoded successfully.
+This sample check did not replace the installed worker or validate listening
+quality.
 
 The workflow in `.github/workflows/test.yml` is ready for GitHub Actions if
 mirrored there. The local Forgejo host needs its own explicitly configured

@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,22 +43,144 @@ class AudiobookTests(unittest.TestCase):
         worker.write_json(destination / "den-narration.json", {"device": "cpu", "tracks": 1})
         return subprocess.CompletedProcess(command, 0)
 
-    def test_chunks_are_bounded_and_preserve_words(self):
-        for text in ("hello " * 100, "x" * 1000, "A short sentence.", ""):
-            parts = list(worker.chunks(text))
-            self.assertTrue(all(0 < len(part) <= 160 for part in parts))
+    def test_phrases_are_bounded_and_preserve_words(self):
+        for text in ("hello " * 100, "x" * 1000, "A short sentence.", "",
+                     "a" * 80 + " b", "a" * 79 + ", " + "b" * 90):
+            parts = list(worker.phoneme_phrases(text))
+            self.assertTrue(all(0 < len(part) <= worker.MAX_PHONEME_CHARS for part in parts))
             self.assertEqual("".join(text.split()), "".join("".join(parts).split()))
 
-    def test_fingerprint_includes_voice_and_language(self):
+    def test_fingerprint_includes_voice_language_and_narration_version(self):
         source = self.book()
         self.assertNotEqual(worker.fingerprint(source, "af_heart", "en-us"),
                             worker.fingerprint(source, "bf_emma", "en-gb"))
+        original = worker.fingerprint(source, "af_heart", "en-us")
+        with patch.object(worker, "NARRATION_VERSION", "future"):
+            self.assertNotEqual(original, worker.fingerprint(source, "af_heart", "en-us"))
 
     def test_phoneme_chunks_use_exact_gpu_bound(self):
         phonemes = ("a" * 500 + " b" * 100)
-        parts = list(worker.chunks(phonemes, worker.MAX_PHONEME_CHARS))
-        self.assertEqual(max(map(len, parts)), 80)
+        parts = list(worker.phoneme_phrases(phonemes))
+        self.assertEqual(max(map(len, parts)), worker.MAX_PHONEME_CHARS)
         self.assertEqual("".join(phonemes.split()), "".join("".join(parts).split()))
+
+    def test_sentence_boundaries_respect_dialogue_abbreviations_and_numbers(self):
+        text = 'Dr. Smith paid 3.14 credits. "Really?" she asked. "Yes!" He nodded.'
+        self.assertEqual(list(worker.sentences(text)), [
+            "Dr. Smith paid 3.14 credits.", '"Really?" she asked.', '"Yes!"', "He nodded.",
+        ])
+        self.assertEqual(list(worker.sentences("J. R. Smith left the U.S. Navy. Next.")),
+                         ["J. R. Smith left the U.S. Navy.", "Next."])
+        self.assertEqual(list(worker.sentences("...")), ["..."])
+        self.assertEqual(list(worker.sentences("")), [])
+        self.assertEqual(list(worker.sentences("Wait... not yet. Go.")), ["Wait... not yet.", "Go."])
+
+    def test_phoneme_phrases_prefer_punctuation_including_closing_quotes(self):
+        first = "a " * 20 + 'b,"'
+        text = first + " " + "c " * 40
+        parts = list(worker.phoneme_phrases(text))
+        self.assertEqual(parts[0], first)
+        self.assertEqual("".join(text.split()), "".join("".join(parts).split()))
+
+    def test_short_opening_clause_is_not_skipped_for_a_later_word_boundary(self):
+        phonemes = (
+            '"dˈoʊnt biː dʒˈɛləs, ðə ɹˈiːfɪts ðə spˈɑːɹk ɪz ɹᵻsˈiːvɪŋ '
+            'ɑːɹ nˈʌθɪŋ kəmpˈɛɹd tə ðɪ ˈʌpɡɹeɪd juː ɡˈɑːt," '
+            'stˈɔːɹmɹæsk sˈɛd, smˈaɪlɪŋ æt hɜː.'
+        )
+        parts = list(worker.phoneme_phrases(phonemes))
+        self.assertEqual(parts[0], '"dˈoʊnt biː dʒˈɛləs,')
+        self.assertTrue(all(part.endswith((",", ',"', ".")) for part in parts))
+        self.assertTrue(any("tə ðɪ ˈʌpɡɹeɪd" in part for part in parts))
+        self.assertTrue(all(0 < len(part) <= worker.MAX_PHONEME_CHARS for part in parts))
+        self.assertEqual("".join(phonemes.split()), "".join("".join(parts).split()))
+
+    def test_short_punctuation_boundaries_take_priority_over_filling_chunks(self):
+        for punctuation in (",", ";", ":", "\u2014", "\u2013"):
+            for closing in ("", '"', "\u201d"):
+                with self.subTest(punctuation=punctuation, closing=closing):
+                    opening = "Hello" + punctuation + closing
+                    parts = list(worker.phoneme_phrases(opening + " " + "word " * 30))
+                    self.assertEqual(parts[0], opening)
+                    self.assertTrue(all(0 < len(part) <= worker.MAX_PHONEME_CHARS for part in parts))
+
+    def test_narration_preserves_context_and_assigns_structural_pauses(self):
+        tokenizer = MagicMock()
+        tokenizer.phonemize.side_effect = lambda text, **_: text
+        segments = list(worker.narration_segments("Hello. Goodbye!\n\nNext paragraph.", tokenizer, "en-us"))
+        self.assertEqual(segments, [
+            ("Hello.", "Hello.", 0.30), ("Goodbye!", "Goodbye!", 0.60),
+            ("Next paragraph.", "Next paragraph.", 0.60),
+        ])
+        self.assertEqual(tokenizer.phonemize.call_count, 3)
+        text = "a " * 20 + "b, " + "c " * 60 + "d."
+        tokenizer.reset_mock()
+        segments = list(worker.narration_segments(text, tokenizer, "en-us"))
+        tokenizer.phonemize.assert_called_once_with(text.strip(), lang="en-us")
+        self.assertEqual(segments[0][2], 0.12)
+        self.assertEqual(segments[-1][2], 0.60)
+        self.assertTrue(any(pause == 0 for _, _, pause in segments))
+        self.assertEqual("".join(text.split()), "".join("".join(p.split()) for _, p, _ in segments))
+        tokenizer.phonemize.return_value = ""
+        tokenizer.phonemize.side_effect = None
+        self.assertEqual(list(worker.narration_segments("   \n", tokenizer, "en-us")), [])
+
+    def test_clause_pause_lengths_and_empty_phonemes(self):
+        tokenizer = MagicMock()
+        tokenizer.phonemize.side_effect = lambda text, **_: text
+        for punctuation, pause in ((",", 0.12), (";", 0.20), (":", 0.20),
+                                   ("\u2014", 0.20), ("\u2013", 0.20)):
+            with self.subTest(punctuation=punctuation):
+                text = "a " * 20 + "b" + punctuation + " " + "c " * 40 + "d."
+                segments = list(worker.narration_segments(text, tokenizer, "en-us"))
+                self.assertEqual(segments[0][2], pause)
+                self.assertTrue(all(0 < len(p) <= worker.MAX_PHONEME_CHARS for _, p, _ in segments))
+        tokenizer.phonemize.side_effect = None
+        tokenizer.phonemize.return_value = ""
+        self.assertEqual(list(worker.narration_segments("...", tokenizer, "en-us")), [])
+
+    def test_pdf_layout_wraps_are_joined_without_losing_blank_line_paragraphs(self):
+        source = self.root / "layout.pdf"
+        pymupdf = MagicMock()
+        document = pymupdf.open.return_value.__enter__.return_value
+        document.needs_pass = False
+        page = MagicMock()
+        page.get_text.return_value = "A wrapped\nsentence.\n\nNext paragraph."
+        document.__iter__.return_value = [page]
+        with patch.dict("sys.modules", {"pymupdf": pymupdf}):
+            self.assertEqual(list(worker.chapters(source)),
+                             [("Page 1", "A wrapped sentence.\n\nNext paragraph.")])
+
+    def test_generation_writes_exact_pauses_and_records_narration_version(self):
+        source = self.book(content="Hello. Goodbye.\nNext.")
+        destination = self.root / "sample"
+        destination.mkdir()
+        model = MagicMock()
+        model.get_voices.return_value = ["af_heart"]
+        model.get_languages.return_value = ["en-us"]
+        model.tokenizer.phonemize.side_effect = lambda text, **_: text
+        model.create.return_value = ([0.1] * 240, 24000)
+        numpy = MagicMock()
+        soundfile = MagicMock()
+        stream = soundfile.SoundFile.return_value.__enter__.return_value
+        stream.frames = 1
+        (destination / "track.wav").write_bytes(b"wav")
+
+        def encode(command, **_):
+            Path(command[-1]).write_bytes(b"mp3")
+
+        with patch.dict("sys.modules", {"numpy": numpy, "soundfile": soundfile}), \
+                patch.object(worker, "create_model", return_value=model), \
+                patch.object(worker.subprocess, "run", side_effect=encode):
+            worker.generate(source, destination, self.root, "af_heart", "en-us", "cpu")
+        self.assertEqual([call.args[0] for call in numpy.zeros.call_args_list], [7200, 14400, 14400])
+        self.assertEqual(stream.write.call_count, 6)
+        self.assertEqual([call.kwargs["phonemes"] for call in model.create.call_args_list],
+                         ["Hello.", "Goodbye.", "Next."])
+        metadata = json.loads((destination / "den-narration.json").read_text())
+        self.assertAlmostEqual(metadata["audio_seconds"], 1.53)
+        self.assertEqual(metadata["narration_version"], worker.NARRATION_VERSION)
+        self.assertLessEqual(metadata["max_phoneme_characters"], worker.MAX_PHONEME_CHARS)
 
     def test_publication_and_idempotence(self):
         source = self.book()

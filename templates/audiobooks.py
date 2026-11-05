@@ -22,7 +22,9 @@ LOG = logging.getLogger("den-audiobooks")
 FORMATS = {".epub", ".txt", ".pdf"}
 GPU_LIMIT_MIB = 1536
 GPU_START_FREE_MIB = 2560
-MAX_PHONEME_CHARS = 80
+MAX_PHONEME_CHARS = 96
+NARRATION_VERSION = "sentence-pauses-v2"
+ABBREVIATIONS = {"mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "e.g", "i.e"}
 
 
 class Deferred(RuntimeError):
@@ -44,7 +46,7 @@ def signature(path):
 
 
 def fingerprint(path, voice, lang):
-    digest = hashlib.sha256(f"{voice}\0{lang}\0".encode())
+    digest = hashlib.sha256(f"{NARRATION_VERSION}\0{voice}\0{lang}\0".encode())
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(block)
@@ -55,22 +57,61 @@ def slug(text):
     return re.sub(r"[^a-zA-Z0-9._-]+", "-", text).strip(".-")[:100] or "book"
 
 
-def chunks(text, limit=160):
-    words = re.findall(r"\S+", text)
-    current = ""
-    for word in words:
-        if current and len(current) + len(word) + 1 > limit:
-            yield current
-            current = ""
-        while len(word) > limit:
-            if current:
-                yield current
-                current = ""
-            yield word[:limit]
-            word = word[limit:]
-        current = f"{current} {word}".strip()
-    if current:
-        yield current
+def sentences(text):
+    start = 0
+    for boundary in re.finditer(r"""[.!?]+["'\u2019\u201d)\]]*(?=\s|$)""", text):
+        end = boundary.end()
+        following = text[end:].lstrip()
+        if following and following[0].islower():
+            continue
+        if boundary.group().startswith(".") and not boundary.group().startswith(".."):
+            preceding = re.search(r"[A-Za-z.]+$", text[:boundary.start()])
+            word = preceding.group() if preceding else ""
+            if word.lower() in ABBREVIATIONS or re.fullmatch(r"(?:[A-Z]\.)*[A-Z]", word):
+                continue
+        yield text[start:end].strip()
+        start = end
+    if text[start:].strip():
+        yield text[start:].strip()
+
+
+def phoneme_phrases(phonemes):
+    remaining = phonemes.strip()
+    while len(remaining) > MAX_PHONEME_CHARS:
+        window = remaining[:MAX_PHONEME_CHARS + 1]
+        boundaries = list(re.finditer(r"""[,;:\u2014\u2013]["'\u2019\u201d)\]]*(?=\s)""", window))
+        preferred = [match.end() for match in boundaries if match.end() <= MAX_PHONEME_CHARS]
+        split = preferred[-1] if preferred else remaining.rfind(" ", 0, MAX_PHONEME_CHARS + 1)
+        if split <= 0:
+            split = MAX_PHONEME_CHARS
+        yield remaining[:split].strip()
+        remaining = remaining[split:].strip()
+    if remaining:
+        yield remaining
+
+
+def narration_segments(text, tokenizer, lang):
+    # EPUB and exported prose commonly use one newline per paragraph.
+    for paragraph in text.splitlines():
+        paragraph = paragraph.strip()
+        if not paragraph:
+            continue
+        parts = list(sentences(paragraph))
+        for index, sentence in enumerate(parts):
+            phonemes = tokenizer.phonemize(sentence, lang=lang)
+            phrases = list(phoneme_phrases(phonemes))
+            for phrase_index, phrase in enumerate(phrases):
+                ending = phrase.rstrip("\"'\u2019\u201d)] ")
+                pause = 0.0
+                if ending.endswith(","):
+                    pause = 0.12
+                elif ending.endswith((";", ":", "\u2014", "\u2013")):
+                    pause = 0.20
+                if phrase_index == len(phrases) - 1:
+                    pause = 0.30
+                    if index == len(parts) - 1:
+                        pause = 0.60
+                yield sentence, phrase, pause
 
 
 def chapters(source):
@@ -93,7 +134,7 @@ def chapters(source):
                 text = page.get_text().strip()
                 if text:
                     text_found = True
-                    yield f"Page {index}", text
+                    yield f"Page {index}", re.sub(r"(?<!\n)\n(?!\n)", " ", text)
                 else:
                     LOG.warning("PDF page %s has no extractable text; it may need OCR.", index)
             if not text_found:
@@ -184,17 +225,18 @@ def generate(source, destination, models, voice, lang, device, probe=False):
         LOG.info("Narrating track %s: %s (%s)", count, title, device)
         wav = destination / "track.wav"
         with sf.SoundFile(wav, mode="w", samplerate=24000, channels=1, subtype="PCM_16") as stream:
-            for text_chunk in chunks(text):
-                phonemes = model.tokenizer.phonemize(text_chunk, lang=lang)
-                for phoneme_chunk in chunks(phonemes, limit=MAX_PHONEME_CHARS):
-                    max_phonemes = max(max_phonemes, len(phoneme_chunk))
-                    if device == "cuda" and gpu_free() < 512:
-                        raise Deferred("GPU headroom fell below 512 MiB; restarting this book later.")
-                    audio, rate = model.create(text_chunk, voice=voice, speed=1.0, lang=lang, phonemes=phoneme_chunk)
-                    if rate != 24000 or len(audio) == 0 or not np.isfinite(audio).all():
-                        raise ValueError("Kokoro produced invalid or empty audio.")
-                    stream.write(audio)
-                    duration += len(audio) / rate
+            for sentence, phonemes, pause in narration_segments(text, model.tokenizer, lang):
+                max_phonemes = max(max_phonemes, len(phonemes))
+                if device == "cuda" and gpu_free() < 512:
+                    raise Deferred("GPU headroom fell below 512 MiB; restarting this book later.")
+                audio, rate = model.create(sentence, voice=voice, speed=1.0, lang=lang, phonemes=phonemes)
+                if rate != 24000 or len(audio) == 0 or not np.isfinite(audio).all():
+                    raise ValueError("Kokoro produced invalid or empty audio.")
+                stream.write(audio)
+                silence_frames = round(pause * rate)
+                if silence_frames:
+                    stream.write(np.zeros(silence_frames, dtype=np.float32))
+                duration += (len(audio) + silence_frames) / rate
             if stream.frames == 0:
                 raise ValueError(f"Track {title} has no pronounceable text.")
         target = destination / f"{count:04d}-{slug(title)}.mp3"
@@ -223,6 +265,7 @@ def generate(source, destination, models, voice, lang, device, probe=False):
         "voice": voice, "language": lang, "device": device,
         "tracks": count, "audio_seconds": duration, "executed_providers": executed,
         "max_phoneme_characters": max_phonemes,
+        "narration_version": NARRATION_VERSION,
     })
     LOG.info("Generated %s tracks, %.1f audio seconds using %s.", count, duration, device)
 

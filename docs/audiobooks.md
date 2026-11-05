@@ -53,6 +53,10 @@ Inputs are deduplicated by content/voice/language. Reuploading identical content
 does not regenerate it; changed content/settings produce a new audiobook.
 Old audio is never automatically deleted.
 
+Narration revisions also produce a new audiobook on the next queue run, even
+when the input and voice are unchanged. Updating this worker can therefore
+regenerate books still present in the inbox; budget time and output space.
+
 ```bash
 sudo den-plus audiobooks-status
 sudo den-plus audiobooks-run
@@ -69,6 +73,30 @@ Shutdown interrupts a running book, which restarts from the beginning.
 Default: **af_heart / en-us**, a US-English female voice. For UK-English female,
 try **bf_emma / en-gb**. Edit both relevant settings, rerun setup and listen to
 `voice-preview.mp3` in Jellyfin before processing long books.
+
+### Phrasing and pauses
+
+The worker phonemizes complete sentences rather than arbitrary 160-character
+text slices. It recognizes common English abbreviations, initials, decimals
+and dialogue punctuation, then prefers clause punctuation when splitting
+phonemes to a 96-character inference limit. Very long clauses still
+need word-boundary splits; this improves pacing without promising human
+narrator-level expression.
+Punctuation takes priority even for a short opening clause: the worker does
+not skip an early comma just to fill more of the inference window.
+The former 80-character limit is extended slightly to fit more complete clauses;
+the 1536 MiB ONNX arena limit and GPU headroom checks remain unchanged.
+
+Kokoro trims generated edge silence. The worker adds 120 ms at split commas,
+200 ms at split colons/semicolons/dashes, 300 ms between sentences, and 600 ms
+at paragraph ends. Word-only continuation splits have no added pause.
+Voice and speaking speed remain unchanged.
+
+For TXT and extracted EPUB prose, each nonempty line is treated as a paragraph.
+Use paragraph-per-line TXT rather than hard-wrapped lines; otherwise every
+wrapped line receives a paragraph pause. PDF single line breaks are joined
+as layout wrapping; blank lines remain paragraph boundaries. Extraction quality
+still matters, especially for PDF.
 
 Python 3.12, Kokoro and optional CUDA 12/cuDNN 9 libraries are isolated under
 `/opt/den-tts`; system Python and the NVIDIA driver are unchanged. Model assets
