@@ -13,6 +13,10 @@ Then run `sudo den-plus ai-setup`. Open WebUI is served at `https://ai.DOMAIN`,
 with core DEN's exact LAN/VPN allowlist and TLS. Its container belongs to the
 **den-plus** Compose project, not the base DEN project.
 
+For workstation coding assistance, see [retrieval and persistent memory](retrieval.md).
+This is a separate opt-in service: WebUI knowledge does not automatically become
+available to local-light, and local-light memory does not alter WebUI chats.
+
 ## Storage, accounts and networking
 
 WebUI accounts/chats/uploads remain in `/srv/den/ai/webui`; local model weights

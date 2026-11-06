@@ -30,3 +30,90 @@ namespace validation, memory-write boundaries and public-web target restrictions
 Synthetic/unit checks are not a benchmark of code-answer quality. Deployment
 must additionally test database persistence, workstation retrieval, offline
 embeddings and VPN failure/restart behavior.
+
+## Install on DEN
+
+Install core DEN 1.2.0+ and DEN+ first, or follow [migration](migration.md).
+In `/srv/den/plus/deployment/.env`, set:
+
+```text
+RAG_ENABLED=yes
+RAG_WEB_ENABLED=no
+```
+
+Run `sudo den-plus rag-setup`, then `sudo den-plus rag-status`.
+Setup downloads the embedding model; serving and local indexing work offline.
+The dedicated database, cached embeddings and stable credentials live under
+`/srv/den/ai/rag` and `/srv/den/plus/deployment/private/rag.env`. The runtime uses
+the already pinned WebUI image to reuse its CPU embedding/PostgreSQL libraries;
+it runs a separate entry point and does not start another WebUI.
+
+The API binds `127.0.0.1:28414` and the database publishes only
+`127.0.0.1:25432`. Neither is a router/LAN service. All data endpoints require
+a generated bearer token; the workstation uses SSH to the installed root-owned
+`tools/rag-remote.py`, which reads the token without exposing it to clients.
+Configure narrowly scoped sudo access to that exact entry point where general
+passwordless administration is not already enabled. Do not grant the worker
+arbitrary SSH or sudo tools.
+
+For public web retrieval, import a provider profile with core DEN first and
+set `RAG_WEB_ENABLED=yes`, then rerun `rag-setup`. A **separate** Gluetun sidecar
+uses the saved profile; verify the provider allows simultaneous sessions.
+SearXNG and the page fetcher share only its network namespace. The fetcher
+publishes `127.0.0.1:28415`; search listens inside the namespace only. DNS uses
+the tunnel resolver, IPv6 is disabled and the Gluetun firewall is required.
+No application HTTP proxy or direct-Internet fallback is used. Neither service
+gets host networking, credentials for local apps, or private repository files.
+
+After replacing the VPN container, rerun `rag-setup` to rebind dependents.
+Test a failed tunnel and a subsequent restart before trusting privacy; never
+disable the firewall to fix search. Some search engines block VPN addresses;
+empty results are reported as errors rather than invented answers.
+
+## Workstation use
+
+Use an already trusted DEN SSH alias/IP. These commands do not expose the API:
+
+```bash
+python3 tools/rag-client.py --host den --namespace den-plus index /path/to/DEN-plus
+python3 tools/rag-client.py --host den --namespace den-plus query "How are backups restored?"
+python3 tools/rag-client.py --host den --namespace den-plus remember database-policy \
+  "Prefer PostgreSQL already deployed on DEN; keep AI data independently owned."
+python3 tools/rag-client.py --host den --namespace den-plus forget database-policy
+python3 tools/rag-client.py --host den --namespace den-plus search "PostgreSQL pgvector documentation"
+python3 tools/rag-client.py --host den --namespace den-plus fetch https://example.com
+bash tools/install-workstation-rag.sh den den-plus /path/to/DEN-plus
+```
+
+Repository indexing sends only committed, allowlisted text files, not dirty
+working-tree changes, deployment directories, dotfiles or common secret filenames.
+This filter is not a secret scanner: review what is committed before indexing.
+Use **one repository per namespace**. Reindex after each pushed milestone; only
+after all files upload successfully is the deleted-source manifest synchronized.
+Large/binary/empty files are reported and skipped. A failed run can leave mixed
+revisions, which are always returned with evidence; rerun before relying on it.
+
+The installer backs up the existing launcher/configuration, preserves the
+original worker, and adds a retrieval front end. Within mapped repositories,
+ordinary `local-light 'task'` calls retrieve automatically. Elsewhere use
+`--namespace den-plus` or explicitly `--no-rag`. Empty/unavailable retrieval
+fails explicitly, never silently falls back to cloud. The supplied-text
+`security` profile bypasses retrieval. Task input stays capped at 2000 characters;
+retrieved context is independently bounded to roughly 6000 characters.
+Only one local-light inference should run at a time as before. No new model,
+tool permissions or cloud provider is introduced. Search/fetch and memory
+writes are explicit client operations, not tools granted to the model.
+
+## Lifecycle and backups
+
+`den-plus start/stop/check` and the core add-on hooks include retrieval.
+Before backups the hook records exactly which services were running, stops
+the retrieval API/database and restores prior state afterward. Stopped
+services stay stopped. The database, index, secrets and deployment are inside
+DEN's normal `/srv/den` backup. Back up before changing database major versions;
+image updates do not automatically migrate PostgreSQL data.
+
+Before disabling retrieval or online retrieval, run `den-plus stop`, change
+the switches, and run setup/start. This avoids orphaned enabled services.
+Data is retained. The workstation configuration and SSH keys need their own
+workstation backups.

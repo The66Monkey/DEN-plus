@@ -58,4 +58,11 @@ if after_backup; then fail 'Resume failure returned success.'; fi
 [[ -f "$STATE" ]]
 FAIL_RESUME=no
 after_backup
+RAG_ENABLED=yes
+WEBUI=$'rag-db\nrag\nrag-vpn\nrag-web\nrag-search'
+before_backup
+after_backup
+for service in rag-db rag-vpn rag-search rag-web rag; do
+    grep -Fxq "compose:start --wait --wait-timeout 900 $service" "$CALLS"
+done
 printf 'DEN+ prior-state restoration, failed pause/resume and stale-state checks passed.\n'

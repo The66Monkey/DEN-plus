@@ -10,6 +10,7 @@ Usage: sudo den-plus <command>
   setup                   Provision enabled features and core integration
   start | stop | check    Manage only DEN+ services
   ai-setup | ai-status    Provision/chat model status
+  rag-setup | rag-status  Provision/check retrieval and optional VPN web search
   audiobooks-setup        Provision narration and voice preview
   audiobooks-status       Show conversion state and errors
   audiobooks-run          Start an inbox check asynchronously
@@ -35,6 +36,7 @@ read_settings "$CORE_DIR/.env"
 read_plus_settings "$PLUS_DIR/.env"
 DEPLOY_DIR="$PLUS_DIR"
 source "$ROOT/lib/ai.sh"
+source "$ROOT/lib/rag.sh"
 source "$ROOT/lib/audiobooks.sh"
 source "$ROOT/lib/integration.sh"
 case "$ACTION" in
@@ -49,6 +51,7 @@ case "$ACTION" in
         plus_prepare
         write_integration
         if [[ "$AI_ENABLED" == yes ]]; then ai_setup; fi
+        if [[ "$RAG_ENABLED" == yes ]]; then rag_setup; fi
         if [[ "$AUDIOBOOKS_ENABLED" == yes ]]; then audiobooks_setup; fi
         ;;
     start|hook-start) plus_start ;;
@@ -56,6 +59,7 @@ case "$ACTION" in
     hook-prepare) plus_prepare ;;
     check|hook-check)
         ai_health_check
+        rag_health_check
         if [[ "$AI_ENABLED" == yes ]]; then plus_compose exec -T openwebui curl -fsS http://172.30.44.1:28413/health >/dev/null; fi
         audiobooks_health_check
         ;;
@@ -63,6 +67,11 @@ case "$ACTION" in
     hook-after-backup|resume-backup) after_backup ;;
     ai-setup) write_integration; ai_setup ;;
     ai-status) ai_status ;;
+    rag-setup) rag_setup ;;
+    rag-status)
+        plus_compose ps --all
+        rag_health_check
+        ;;
     power-setup) configure_nvidia_power ;;
     audiobooks-setup) write_integration; audiobooks_setup ;;
     lamp-setup|stalwart-setup) plus_prepare; write_integration ;;

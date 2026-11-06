@@ -196,6 +196,8 @@ class Store:
                                     (self.namespace(data), "memory:" + key))
             return {"removed_chunks": result.rowcount}
         if path in {"/web/search", "/web/fetch"}:
+            if os.environ.get("RAG_WEB_ENABLED") != "yes":
+                raise InvalidRequest("Online retrieval is disabled")
             self.namespace(data)
             key, limit = ("query", 500) if path.endswith("search") else ("url", 2048)
             value = text_field(data, key, limit)

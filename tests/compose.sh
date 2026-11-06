@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/lib/core.sh"
 source "$ROOT/lib/integration.sh"
+fail() { printf '%s\n' "$*" >&2; exit 1; }
 TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
 PLUS_DIR="$TEMP/plus"
@@ -22,7 +23,7 @@ jq -e '.name == "den-plus" and (.services | keys == ["openwebui"]) and
     .services.openwebui.environment.ENABLE_OPENAI_API == "false" and
     (.services.openwebui.image | test("@sha256:[a-f0-9]{64}$")) and
     .services.openwebui.healthcheck != null' "$TEMP/local.json" >/dev/null
-printf '\nAI_REMOTE_OLLAMA_URL=http://127.0.0.1:11434\n' >> "$PLUS_DIR/.env"
+sed -i 's|^AI_REMOTE_OLLAMA_URL=.*|AI_REMOTE_OLLAMA_URL=http://127.0.0.1:11434|' "$PLUS_DIR/.env"
 plus_compose config --format json > "$TEMP/remote.json"
 jq -e '.services.openwebui.environment.OLLAMA_BASE_URLS == "http://127.0.0.1:11435;http://127.0.0.1:11434"' "$TEMP/remote.json" >/dev/null
 read_plus_settings "$PLUS_DIR/.env"
@@ -55,4 +56,19 @@ jq -e '.services.traefik.networks.home.ipv4_address == "172.30.44.2" and
     .services.traefik.networks["den-plus-mail-proxy"].ipv4_address == "172.31.254.2" and
     .services["stalwart-mail"].networks["den-plus-mail-proxy"].aliases == ["stalwart-mail-proxy"] and
     .networks["den-plus-mail-proxy"].internal == true' "$TEMP/services.json" >/dev/null
+RAG_ENABLED=yes
+RAG_WEB_ENABLED=yes
+sed -i -e 's/^RAG_ENABLED=.*/RAG_ENABLED=yes/' -e 's/^RAG_WEB_ENABLED=.*/RAG_WEB_ENABLED=yes/' "$PLUS_DIR/.env"
+printf 'RAG_API_TOKEN=test-only\nPOSTGRES_PASSWORD=test-only\n' > "$PLUS_DIR/private/rag.env"
+printf 'use_default_settings: true\n' > "$PLUS_DIR/private/rag-searxng.yml"
+plus_compose config --format json > "$TEMP/rag.json"
+jq -e '.services.rag.network_mode == "host" and
+    .services["rag-db"].ports[0].host_ip == "127.0.0.1" and
+    .services["rag-vpn"].ports[0].host_ip == "127.0.0.1" and
+    .services["rag-web"].network_mode == "service:rag-vpn" and
+    .services["rag-search"].network_mode == "service:rag-vpn" and
+    .services["rag-vpn"].environment.FIREWALL == "on" and
+    .services.rag.environment.HF_HUB_OFFLINE == "1" and
+    (.services["rag-db"].image | test("@sha256:[a-f0-9]{64}$")) and
+    (.services["rag-search"].image | test("@sha256:[a-f0-9]{64}$"))' "$TEMP/rag.json" >/dev/null
 printf 'DEN+ Compose services, isolated mail routing and model providers passed.\n'

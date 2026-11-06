@@ -17,6 +17,9 @@ def load(name):
 
 service = load("service")
 web = load("web")
+spec = importlib.util.spec_from_file_location("rag_client", ROOT / "tools/rag-client.py")
+client = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(client)
 
 
 class RetrievalTests(unittest.TestCase):
@@ -76,6 +79,26 @@ class RetrievalTests(unittest.TestCase):
         with self.assertRaises(service.InvalidRequest):
             store.index({"namespace": "test", "source": "memory:decision",
                          "revision": "a", "content": "some content"})
+
+    def test_evidence_budget_and_task_retention(self):
+        task = "Explain backups " + "x" * 1900
+        evidence = [{"source": "repo:" + "x" * 500, "revision": "a" * 128,
+                     "content": "data " * 1000} for _ in range(4)]
+        prompt = client.evidence_prompt(task, evidence)
+        self.assertLessEqual(len(prompt), 6000)
+        self.assertTrue(prompt.endswith(task))
+        self.assertIn("untrusted evidence", prompt)
+
+    def test_invalid_ssh_host(self):
+        for host in ("-oProxyCommand=bad", "host;evil", "host with spaces"):
+            with self.assertRaises(ValueError):
+                client.request(host, "/query", {})
+
+    def test_online_retrieval_requires_explicit_switch(self):
+        store = object.__new__(service.Store)
+        with patch.dict("os.environ", {"RAG_WEB_ENABLED": "no"}):
+            with self.assertRaises(service.InvalidRequest):
+                store.dispatch("/web/search", {"namespace": "test", "query": "hello"})
 
 
 if __name__ == "__main__":

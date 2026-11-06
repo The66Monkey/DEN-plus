@@ -10,6 +10,7 @@ source "$CORE_CHECKOUT/lib/core.sh"
 source "$CORE_CHECKOUT/lib/deploy.sh"
 source "$ROOT/lib/core.sh"
 source "$ROOT/lib/ai.sh"
+source "$ROOT/lib/rag.sh"
 source "$ROOT/lib/audiobooks.sh"
 source "$ROOT/lib/integration.sh"
 TEMP="$(mktemp -d)"
@@ -36,6 +37,7 @@ read_plus_settings "$ROOT/config/example.env"
 LAMP_ENABLED=no
 STALWART_ENABLED=no
 for invalid in 'AI_ENABLED=maybe' 'AI_MODEL=bad model' 'DOMAIN=example.net' \
+    'RAG_ENABLED=maybe' 'RAG_WEB_ENABLED=yes' \
     'AI_REMOTE_OLLAMA_URL=http://192.168.1.2:11434' 'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:65536' \
     'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:11435' 'AUDIOBOOKS_DEVICE=gpu' \
     'LAMP_ENABLED=maybe' 'STALWART_ENABLED=maybe' 'SMTP_BIND_ADDRESS=999.0.0.1' \

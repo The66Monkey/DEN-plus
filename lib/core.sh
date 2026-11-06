@@ -9,6 +9,8 @@ read_plus_settings() {
     AI_ENABLED=no
     AI_MODEL=llama3.2:3b
     AI_REMOTE_OLLAMA_URL=
+    RAG_ENABLED=no
+    RAG_WEB_ENABLED=no
     AUDIOBOOKS_ENABLED=no
     AUDIOBOOKS_USER='admin'
     AUDIOBOOKS_VOICE=af_heart
@@ -30,7 +32,7 @@ read_plus_settings() {
         [[ "$line" == *=* ]] || fail 'Use unquoted KEY=value lines in DEN+ settings.'
         key="${line%%=*}"; value="${line#*=}"
         case "$key" in
-            AI_ENABLED|AI_MODEL|AI_REMOTE_OLLAMA_URL|AUDIOBOOKS_ENABLED|AUDIOBOOKS_USER|AUDIOBOOKS_VOICE|AUDIOBOOKS_LANG|AUDIOBOOKS_DEVICE|LAMP_ENABLED|STALWART_ENABLED|SMTP_BIND_ADDRESS|SMTP_PORT|MAILBOX_BIND_ADDRESS|MAILBOX_SUBMISSION_PORT|MAILBOX_IMAPS_PORT|STALWART_SETUP_PORT|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) ;;
+            AI_ENABLED|AI_MODEL|AI_REMOTE_OLLAMA_URL|RAG_ENABLED|RAG_WEB_ENABLED|AUDIOBOOKS_ENABLED|AUDIOBOOKS_USER|AUDIOBOOKS_VOICE|AUDIOBOOKS_LANG|AUDIOBOOKS_DEVICE|LAMP_ENABLED|STALWART_ENABLED|SMTP_BIND_ADDRESS|SMTP_PORT|MAILBOX_BIND_ADDRESS|MAILBOX_SUBMISSION_PORT|MAILBOX_IMAPS_PORT|STALWART_SETUP_PORT|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) ;;
             *) fail "Unknown DEN+ setting: $key" ;;
         esac
         [[ ! -v "seen[$key]" ]] || fail "Duplicate DEN+ setting: $key"
@@ -38,7 +40,9 @@ read_plus_settings() {
         printf -v "$key" '%s' "$value"
     done < "$file"
     [[ "$AI_ENABLED" =~ ^(yes|no)$ && "$AUDIOBOOKS_ENABLED" =~ ^(yes|no)$ &&
-        "$LAMP_ENABLED" =~ ^(yes|no)$ && "$STALWART_ENABLED" =~ ^(yes|no)$ ]] || fail 'Feature switches must be yes or no.'
+        "$LAMP_ENABLED" =~ ^(yes|no)$ && "$STALWART_ENABLED" =~ ^(yes|no)$ &&
+        "$RAG_ENABLED" =~ ^(yes|no)$ && "$RAG_WEB_ENABLED" =~ ^(yes|no)$ ]] || fail 'Feature switches must be yes or no.'
+    [[ "$RAG_WEB_ENABLED" != yes || "$RAG_ENABLED" == yes ]] || fail 'Online retrieval requires RAG_ENABLED=yes.'
     [[ "$AI_MODEL" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$ ]] || fail 'AI_MODEL must be an Ollama tag without whitespace.'
     [[ -z "$AI_REMOTE_OLLAMA_URL" || "$AI_REMOTE_OLLAMA_URL" =~ ^http://127\.0\.0\.1:([1-9][0-9]{0,4})$ ]] || fail 'Workstation endpoint must use HTTP localhost with an explicit port.'
     if [[ -n "$AI_REMOTE_OLLAMA_URL" ]]; then
@@ -83,10 +87,20 @@ allow_data_traversal() {
 }
 
 plus_compose() {
+    local -a files=(-f "$PLUS_DIR/templates/compose.empty.yml")
+    if [[ "${AI_ENABLED:-no}" == yes || -f "$PLUS_DIR/private/ai-webui.env" ]]; then
+        files+=(-f "$PLUS_DIR/templates/compose.ai.yml")
+    fi
+    if [[ "${RAG_ENABLED:-no}" == yes || -f "$PLUS_DIR/private/rag.env" ]]; then
+        files+=(-f "$PLUS_DIR/templates/compose.rag.yml")
+    fi
+    if [[ "${RAG_WEB_ENABLED:-no}" == yes || -f "$PLUS_DIR/private/rag-searxng.yml" ]]; then
+        files+=(-f "$PLUS_DIR/templates/compose.rag-web.yml")
+    fi
     env -i PATH="$PATH" HOME="${HOME:-/root}" docker compose \
         --project-name den-plus --project-directory "$PLUS_DIR" \
         --env-file "$CORE_DIR/.env" --env-file "$PLUS_DIR/.env" \
-        -f "$PLUS_DIR/templates/compose.ai.yml" "$@"
+        "${files[@]}" "$@"
 }
 
 require_core() {

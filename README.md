@@ -7,6 +7,8 @@ This repository owns optional services and workflows:
 
 - Private **Open WebUI + local Ollama**, with optional workstation Ollama through
   an SSH reverse tunnel.
+- Optional **PostgreSQL/pgvector retrieval and explicit memory** for local-light,
+  with CPU embeddings and VPN-isolated web search/fetch.
 - Offline **Kokoro ebook narration**: Nextcloud Audiobook Inbox -> MP3 tracks ->
   Jellyfin Books library.
 - **Stalwart mail** with SMTP, IMAPS, submission and administration.
@@ -40,6 +42,7 @@ fork or duplicate DEN's base application stack.
 ## Guides
 
 - [AI, GPU memory and workstation model selection](docs/ai.md)
+- [Local retrieval, persistent memory and VPN web search](docs/retrieval.md)
 - [Offline audiobooks and narrator previews](docs/audiobooks.md)
 - [Stalwart mail](docs/mail.md)
 - [Private LAMP site](docs/lamp.md)

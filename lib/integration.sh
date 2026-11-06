@@ -111,6 +111,7 @@ write_integration() (
 
 plus_prepare() {
     configure_nvidia_power || return 1
+    rag_prepare || return 1
     if [[ "$LAMP_ENABLED" == yes ]]; then
         [[ ! -L "$DATA_DIR" && ! -L "$DATA_DIR/lamp" && ! -L "$DATA_DIR/lamp/www" ]] || fail 'LAMP storage paths cannot be symlinks.'
         install -d -m 755 "$DATA_DIR/lamp/www" || return 1
@@ -157,6 +158,7 @@ EOF
 }
 
 plus_start() {
+    rag_start || return 1
     if [[ "$AI_ENABLED" == yes ]]; then
         ai_start || return 1
         plus_compose up -d --wait --wait-timeout 900 openwebui || return 1
@@ -166,7 +168,9 @@ plus_start() {
 
 plus_stop() {
     audiobooks_stop || return 1
-    if [[ "$AI_ENABLED" == yes ]]; then plus_compose stop --timeout 120 || return 1; fi
+    if [[ "$AI_ENABLED" == yes || "${RAG_ENABLED:-no}" == yes || -f "$PLUS_DIR/private/rag.env" ]]; then
+        plus_compose stop --timeout 120 || return 1
+    fi
     ai_stop
 }
 
@@ -182,9 +186,11 @@ before_backup() {
         state="$(systemctl is-active "$unit")" || [[ "$state" == inactive || "$state" == failed || "$state" == activating ]] || return 1
         case "$state" in active|activating) printf '%s\n' "$unit" >> "$file" ;; esac
     done
-    if [[ "$AI_ENABLED" == yes ]]; then
+    if [[ "$AI_ENABLED" == yes || "${RAG_ENABLED:-no}" == yes ]]; then
         state="$(plus_compose ps --status running --services)" || return 1
-        if [[ "$state" == openwebui ]]; then printf 'openwebui\n' >> "$file"; fi
+        for unit in rag-db rag-vpn rag-search rag-web rag openwebui; do
+            if grep -Fxq "$unit" <<< "$state"; then printf '%s\n' "$unit" >> "$file"; fi
+        done
     fi
     plus_stop
 }
@@ -197,7 +203,8 @@ after_backup() {
             den-ai-ollama.service) systemctl start "$unit" || return 1 ;;
             den-audiobooks.timer) systemctl start "$unit" || return 1 ;;
             den-audiobooks.service) systemctl start --no-block "$unit" || return 1 ;;
-            openwebui) plus_compose start --wait --wait-timeout 900 openwebui || return 1 ;;
+            openwebui|rag-db|rag-vpn|rag-search|rag-web|rag)
+                plus_compose start --wait --wait-timeout 900 "$unit" || return 1 ;;
             *) fail "Invalid DEN+ backup-state entry: $unit" ;;
         esac
     done < "$file"

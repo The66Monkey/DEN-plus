@@ -40,7 +40,7 @@ Core DEN updates preserve the generic hook/overlays but **never update DEN+ code
 No automatic add-on repository updater is installed. For a reviewed DEN+ release:
 
 1. Back up first with current commands and save private settings/units.
-2. Stop DEN+; copy only the reviewed release's `bin`, `lib`, `templates`, `docs`,
+2. Stop DEN+; copy only the reviewed release's `bin`, `lib`, `templates`, `tools`, `docs`,
    `config`, `VERSION`, README and licenses into its deployment. Preserve `.env`
    and `private` secrets/state. Do not copy `.git`, test media or credentials.
 3. Run `sudo den-plus setup`, then verify both health commands, old accounts,
