@@ -203,7 +203,9 @@ after_backup() {
             den-ai-ollama.service) systemctl start "$unit" || return 1 ;;
             den-audiobooks.timer) systemctl start "$unit" || return 1 ;;
             den-audiobooks.service) systemctl start --no-block "$unit" || return 1 ;;
-            openwebui|rag-db|rag-vpn|rag-search|rag-web|rag)
+            rag-search|rag-web)
+                plus_compose up -d --no-deps --force-recreate --wait --wait-timeout 300 "$unit" || return 1 ;;
+            openwebui|rag-db|rag-vpn|rag)
                 plus_compose start --wait --wait-timeout 900 "$unit" || return 1 ;;
             *) fail "Invalid DEN+ backup-state entry: $unit" ;;
         esac

@@ -19,6 +19,12 @@ rag_prepare() {
     grep -Eq '^RAG_API_TOKEN=[a-f0-9]{64}$' "$secrets" &&
         grep -Eq '^POSTGRES_PASSWORD=[a-f0-9]{64}$' "$secrets" || fail 'Invalid retrieval secrets; restore the original file.'
     chmod 600 "$secrets" || return 1
+    for directory in rag-db rag-web; do
+        [[ ! -L "$PLUS_DIR/private/$directory.env" ]] || fail 'Derived retrieval secrets cannot be symlinks.'
+    done
+    grep '^POSTGRES_PASSWORD=' "$secrets" > "$PLUS_DIR/private/rag-db.env" || return 1
+    grep '^RAG_API_TOKEN=' "$secrets" > "$PLUS_DIR/private/rag-web.env" || return 1
+    chmod 600 "$PLUS_DIR/private/rag-db.env" "$PLUS_DIR/private/rag-web.env" || return 1
     if [[ "${RAG_WEB_ENABLED:-no}" == yes ]]; then
         [[ -f "$CORE_DIR/private/torrent-vpn/wg0.conf" ]] || fail 'Online retrieval requires an imported provider VPN profile.'
         [[ ! -L "$PLUS_DIR/private/rag-searxng.yml" ]] || fail 'SearXNG settings cannot be a symlink.'
@@ -51,9 +57,12 @@ rag_setup() {
 
 rag_start() {
     [[ "${RAG_ENABLED:-no}" == yes ]] || return 0
-    local -a services=()
-    mapfile -t services < <(rag_services)
-    plus_compose up -d --wait --wait-timeout 300 "${services[@]}"
+    plus_compose up -d --wait --wait-timeout 300 rag-db rag || return 1
+    if [[ "${RAG_WEB_ENABLED:-no}" == yes ]]; then
+        plus_compose up -d --wait --wait-timeout 300 rag-vpn || return 1
+        # A restarted VPN has a new namespace even when its container ID is unchanged.
+        plus_compose up -d --no-deps --force-recreate --wait --wait-timeout 300 rag-search rag-web || return 1
+    fi
 }
 
 rag_health_check() {

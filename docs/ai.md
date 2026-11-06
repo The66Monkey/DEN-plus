@@ -23,6 +23,8 @@ WebUI accounts/chats/uploads remain in `/srv/den/ai/webui`; local model weights
 remain in `/srv/den/ai/ollama`. The pinned, SHA-256-verified Ollama runtime stays
 under `/opt/den-ai`, running as `den-ai`, not root. Existing service names/data
 paths are retained deliberately for migration compatibility.
+Native Ollama's generated runtime environment is also installed under
+`/etc/den-plus` for systemd; the private deployment copy remains in backups.
 
 The initial WebUI administrator uses core DEN's `EMAIL` and a random password
 in `/srv/den/plus/deployment/private/ai-webui.env`. Retrieve it privately,

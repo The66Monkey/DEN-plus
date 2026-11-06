@@ -71,6 +71,13 @@ if (ai_install_runtime "$TEMP/runtime") >"$TEMP/error" 2>&1; then fail 'Ollama d
 grep -Fq 'Could not download, verify or extract' "$TEMP/error"
 [[ ! -f "$TEMP/runtime/.verified" ]]
 unset -f curl
+mkdir -p "$TEMP/verified-runtime/bin"
+touch "$TEMP/verified-runtime/.verified" "$TEMP/verified-runtime/bin/ollama"
+chmod 700 "$TEMP/verified-runtime/bin"
+chmod 600 "$TEMP/verified-runtime/bin/ollama"
+ai_install_runtime "$TEMP/verified-runtime"
+[[ "$(stat -c %a "$TEMP/verified-runtime/bin")" == 755 ]]
+[[ "$(stat -c %a "$TEMP/verified-runtime/bin/ollama")" == 644 ]]
 
 compose() { printf 'core:%s:%s\n' "$DEPLOY_DIR" "$*" >> "$CALLS"; }
 core_compose config --quiet
@@ -138,10 +145,10 @@ AI_ENABLED=yes
 AUDIOBOOKS_ENABLED=no
 install() { printf 'install:%s\n' "$*" >> "$CALLS"; }
 configure_nvidia_power() { printf 'power\n' >> "$CALLS"; }
-ai_prepare() { return 0; }
+ai_prepare() { printf 'ai-prepare\n' >> "$CALLS"; }
 ai_install() { printf 'ai-install\n' >> "$CALLS"; }
 : > "$CALLS"
 plus_prepare
 grep -Fxq power "$CALLS"
-[[ "$(grep -n '^power$' "$CALLS" | cut -d: -f1)" -lt "$(grep -n '^ai-install$' "$CALLS" | cut -d: -f1)" ]]
+[[ "$(grep -n '^power$' "$CALLS" | cut -d: -f1)" -lt "$(grep -n '^ai-prepare$' "$CALLS" | cut -d: -f1)" ]]
 printf 'DEN+ settings, stable secrets, core delegation, integration ownership, DNS failure and Nextcloud checks passed.\n'

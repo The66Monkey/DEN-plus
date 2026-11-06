@@ -62,7 +62,10 @@ RAG_ENABLED=yes
 WEBUI=$'rag-db\nrag\nrag-vpn\nrag-web\nrag-search'
 before_backup
 after_backup
-for service in rag-db rag-vpn rag-search rag-web rag; do
+for service in rag-db rag-vpn rag; do
     grep -Fxq "compose:start --wait --wait-timeout 900 $service" "$CALLS"
+done
+for service in rag-search rag-web; do
+    grep -Fxq "compose:up -d --no-deps --force-recreate --wait --wait-timeout 300 $service" "$CALLS"
 done
 printf 'DEN+ prior-state restoration, failed pause/resume and stale-state checks passed.\n'

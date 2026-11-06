@@ -37,7 +37,7 @@ services:
     restart: unless-stopped
     network_mode: service:rag-vpn
     entrypoint: [python, /opt/den-rag/web.py]
-    env_file: ./private/rag.env
+    env_file: ./private/rag-web.env
     volumes:
       - ./templates/rag:/opt/den-rag:ro,z
       - ./templates/torrent-resolv.conf:/etc/resolv.conf:ro,z

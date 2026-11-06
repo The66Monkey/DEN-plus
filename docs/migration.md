@@ -63,6 +63,9 @@ For a standalone lab, its listeners may use the same ports but different data
 paths/users. Back up/copy its data explicitly to the canonical directories,
 preserve ownership/session secrets and stop conflicting listeners first.
 Do not infer adoption from a working port or clone an empty database over it.
+After verification, disable the old native Ollama unit and the old container's
+restart policy so a reboot cannot start competing deployments. Preserve the
+old data and private configuration for rollback.
 
 ## Verification before retiring old management
 

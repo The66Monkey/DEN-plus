@@ -6,6 +6,7 @@ for script in bin/den-plus install.sh lib/*.sh templates/*.sh tools/*.sh tests/*
 shellcheck --severity=warning -x -P "$ROOT" bin/den-plus install.sh lib/*.sh templates/*.sh tools/*.sh tests/*.sh
 bash tests/integration.sh
 bash tests/backup.sh
+bash tests/rag-lifecycle.sh
 bash tests/compose.sh
 bash tests/import-models.sh
 python3 tests/audiobooks.py

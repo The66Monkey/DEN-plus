@@ -60,6 +60,8 @@ RAG_ENABLED=yes
 RAG_WEB_ENABLED=yes
 sed -i -e 's/^RAG_ENABLED=.*/RAG_ENABLED=yes/' -e 's/^RAG_WEB_ENABLED=.*/RAG_WEB_ENABLED=yes/' "$PLUS_DIR/.env"
 printf 'RAG_API_TOKEN=test-only\nPOSTGRES_PASSWORD=test-only\n' > "$PLUS_DIR/private/rag.env"
+printf 'POSTGRES_PASSWORD=test-only\n' > "$PLUS_DIR/private/rag-db.env"
+printf 'RAG_API_TOKEN=test-only\n' > "$PLUS_DIR/private/rag-web.env"
 printf 'use_default_settings: true\n' > "$PLUS_DIR/private/rag-searxng.yml"
 plus_compose config --format json > "$TEMP/rag.json"
 jq -e '.services.rag.network_mode == "host" and

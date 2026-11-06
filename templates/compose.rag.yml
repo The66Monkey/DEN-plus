@@ -2,7 +2,7 @@ services:
   rag-db:
     image: pgvector/pgvector:pg17@sha256:2017da03379b27508603c44e9041a082ef53ef711fed614ccd5044eaf9df6e31
     restart: unless-stopped
-    env_file: ./private/rag.env
+    env_file: ./private/rag-db.env
     environment:
       POSTGRES_DB: den_rag
       POSTGRES_USER: den_rag

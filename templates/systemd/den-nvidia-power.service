@@ -7,7 +7,7 @@ ConditionPathExists=/etc/den-plus/nvidia-power.env
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/den-plus/nvidia-power.env
-ExecStart=/usr/bin/bash /srv/den/plus/deployment/templates/nvidia-power-limit.sh
+ExecStart=/usr/bin/bash /usr/local/libexec/den-plus-nvidia-power
 
 [Install]
 WantedBy=multi-user.target

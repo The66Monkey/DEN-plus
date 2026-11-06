@@ -28,6 +28,11 @@ ai_prepare() {
         printf 'OLLAMA_NUM_PARALLEL=1\nOLLAMA_MAX_LOADED_MODELS=1\nOLLAMA_KEEP_ALIVE=2m\n'
     } > "$candidate" || { rm -f "$candidate"; return 1; }
     install -m 600 "$candidate" "$DEPLOY_DIR/private/ai-ollama.env" || { rm -f "$candidate"; return 1; }
+    if [[ "$EUID" == 0 && "$DEPLOY_DIR" == /srv/den/plus/deployment ]]; then
+        install -d -m 755 /etc/den-plus || { rm -f "$candidate"; return 1; }
+        install -m 600 "$candidate" /etc/den-plus/ai-ollama.env || { rm -f "$candidate"; return 1; }
+        restorecon /etc/den-plus/ai-ollama.env || { rm -f "$candidate"; return 1; }
+    fi
     rm -f "$candidate"
 }
 
@@ -45,6 +50,7 @@ ai_install_runtime() {
         rm -f "$archive"
         touch "$runtime/.verified" || return 1
     fi
+    chmod -R a+rX "$runtime"
 }
 
 ai_install() {
@@ -61,7 +67,7 @@ ai_install() {
         if getent group "$group" >/dev/null; then usermod -a -G "$group" den-ai || return 1; fi
     done
     ai_prepare || return 1
-    allow_data_traversal den-ai "$DATA_DIR" || return 1
+    allow_data_traversal den-ai "$DATA_DIR" "$DATA_DIR/ai" || return 1
     chown -R den-ai:den-ai "$DATA_DIR/ai/ollama" || return 1
     ai_install_runtime "$runtime" || return 1
     install -m 644 "$DEPLOY_DIR/templates/systemd/den-ai-ollama.service" /etc/systemd/system/ || return 1
@@ -110,6 +116,9 @@ ai_status() {
 
 configure_nvidia_power() {
     install -m 644 "$DEPLOY_DIR/templates/systemd/den-nvidia-power."{service,timer} /etc/systemd/system/ || return 1
+    install -d -m 755 /usr/local/libexec || return 1
+    install -m 755 "$DEPLOY_DIR/templates/nvidia-power-limit.sh" /usr/local/libexec/den-plus-nvidia-power || return 1
+    restorecon /usr/local/libexec/den-plus-nvidia-power || return 1
     systemctl daemon-reload || return 1
     if [[ -z "${NVIDIA_POWER_LIMIT_W:-}" ]]; then
         if [[ -e /etc/den-plus/nvidia-power.env ]]; then

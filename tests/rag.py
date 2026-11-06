@@ -85,7 +85,7 @@ class RetrievalTests(unittest.TestCase):
         evidence = [{"source": "repo:" + "x" * 500, "revision": "a" * 128,
                      "content": "data " * 1000} for _ in range(4)]
         prompt = client.evidence_prompt(task, evidence)
-        self.assertLessEqual(len(prompt), 6000)
+        self.assertLessEqual(len(prompt), 3500)
         self.assertTrue(prompt.endswith(task))
         self.assertIn("untrusted evidence", prompt)
 

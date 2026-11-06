@@ -99,7 +99,7 @@ ordinary `local-light 'task'` calls retrieve automatically. Elsewhere use
 `--namespace den-plus` or explicitly `--no-rag`. Empty/unavailable retrieval
 fails explicitly, never silently falls back to cloud. The supplied-text
 `security` profile bypasses retrieval. Task input stays capped at 2000 characters;
-retrieved context is independently bounded to roughly 6000 characters.
+the complete evidence-plus-task prompt is bounded to roughly 3500 characters.
 Only one local-light inference should run at a time as before. No new model,
 tool permissions or cloud provider is introduced. Search/fetch and memory
 writes are explicit client operations, not tools granted to the model.
