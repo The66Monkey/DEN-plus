@@ -9,7 +9,8 @@ import sys
 
 REMOTE = "sudo -n python3 /srv/den/plus/deployment/tools/rag-remote.py"
 SUFFIXES = {".md", ".py", ".sh", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs",
-            ".c", ".h", ".cpp", ".java", ".sql", ".yml", ".yaml", ".toml"}
+            ".c", ".h", ".cpp", ".java", ".sql", ".yml", ".yaml", ".toml",
+            ".conf", ".json", ".service", ".timer", ".container", ".network"}
 BLOCKED = {"private", "secrets", "credentials", "vendor", "node_modules", ".git"}
 
 

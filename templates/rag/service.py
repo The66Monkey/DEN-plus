@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 DIMENSIONS = 384
 MAX_BODY = 2 * 1024 * 1024
 MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+MODEL_REVISION = "1110a243fdf4706b3f48f1d95db1a4f5529b4d41"
 LOG = logging.getLogger("den-rag")
 
 
@@ -60,7 +61,7 @@ class Store:
         self.psycopg = psycopg
         torch.set_num_threads(2)
         self.model = SentenceTransformer(
-            MODEL, device="cpu", local_files_only=True,
+            MODEL, revision=MODEL_REVISION, device="cpu", local_files_only=True,
             cache_folder="/app/backend/data/cache/embedding/models",
         )
         self.lock = threading.Lock()
@@ -94,6 +95,11 @@ class Store:
             actual = db.execute("SELECT value FROM rag_metadata WHERE key='embedding_model'").fetchone()[0]
             if actual != MODEL:
                 raise ValueError("Embedding model changed; rebuild the index explicitly")
+            db.execute("INSERT INTO rag_metadata VALUES ('embedding_revision', %s) "
+                       "ON CONFLICT DO NOTHING", (MODEL_REVISION,))
+            revision = db.execute("SELECT value FROM rag_metadata WHERE key='embedding_revision'").fetchone()[0]
+            if revision != MODEL_REVISION:
+                raise ValueError("Embedding revision changed; rebuild the index explicitly")
 
     def connect(self):
         return self.psycopg.connect(

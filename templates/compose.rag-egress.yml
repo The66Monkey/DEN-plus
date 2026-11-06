@@ -1,0 +1,5 @@
+services:
+  torrent-vpn:
+    environment:
+      FIREWALL_INPUT_PORTS: '18427,28415'
+    ports: ['127.0.0.1:28415:28415']

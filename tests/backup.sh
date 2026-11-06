@@ -59,10 +59,10 @@ if after_backup; then fail 'Resume failure returned success.'; fi
 FAIL_RESUME=no
 after_backup
 RAG_ENABLED=yes
-WEBUI=$'rag-db\nrag\nrag-vpn\nrag-web\nrag-search'
+WEBUI=$'rag-db\nrag\nrag-web\nrag-search'
 before_backup
 after_backup
-for service in rag-db rag-vpn rag; do
+for service in rag-db rag; do
     grep -Fxq "compose:start --wait --wait-timeout 900 $service" "$CALLS"
 done
 for service in rag-search rag-web; do

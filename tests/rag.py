@@ -2,6 +2,7 @@
 import importlib.util
 import pathlib
 import socket
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -99,6 +100,13 @@ class RetrievalTests(unittest.TestCase):
         with patch.dict("os.environ", {"RAG_WEB_ENABLED": "no"}):
             with self.assertRaises(service.InvalidRequest):
                 store.dispatch("/web/search", {"namespace": "test", "query": "hello"})
+
+    def test_committed_file_allowlist(self):
+        names = ["bin/den-plus", "templates/systemd/den-ai.service", "docs/ai.md",
+                 ".env", "private/secret.py", "docs/passwords.md", "models/large.gguf"]
+        result = subprocess.CompletedProcess([], 0, stdout=("\0".join(names) + "\0").encode())
+        with patch.object(subprocess, "run", return_value=result):
+            self.assertEqual(list(client.tracked_files(ROOT)), names[:3])
 
 
 if __name__ == "__main__":

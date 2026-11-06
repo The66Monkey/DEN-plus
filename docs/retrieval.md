@@ -5,7 +5,9 @@ PostgreSQL/pgvector and a private retrieval API. It introduces no new database
 family and does not put AI tables into Immich, Nextcloud or Fluxer databases.
 
 The service uses the cached `sentence-transformers/all-MiniLM-L6-v2` model
-(384 dimensions). Indexing replaces each source transactionally. Queries combine
+(384 dimensions), pinned to revision `1110a243fdf4706b3f48f1d95db1a4f5529b4d41`.
+The index records the model and revision and rejects an incompatible change.
+Indexing replaces each source transactionally. Queries combine
 semantic and PostgreSQL full-text rankings, returning at most four excerpts with
 source, revision and update time. Reindex after changes; missing repository
 sources are removed only after a complete, successful indexing run.
@@ -57,15 +59,21 @@ passwordless administration is not already enabled. Do not grant the worker
 arbitrary SSH or sudo tools.
 
 For public web retrieval, import a provider profile with core DEN first and
-set `RAG_WEB_ENABLED=yes`, then rerun `rag-setup`. A **separate** Gluetun sidecar
-uses the saved profile; verify the provider allows simultaneous sessions.
-SearXNG and the page fetcher share only its network namespace. The fetcher
-publishes `127.0.0.1:28415`; search listens inside the namespace only. DNS uses
-the tunnel resolver, IPv6 is disabled and the Gluetun firewall is required.
+set `RAG_WEB_ENABLED=yes`, then rerun `rag-setup`. Core qBittorrent and its
+provider VPN must both be enabled. SearXNG and the page fetcher share the
+**existing torrent VPN namespace**, not the host or qBittorrent filesystem.
+The add-on adds a localhost-only `127.0.0.1:28415` mapping and firewall input
+port on Gluetun; search listens inside the namespace only. Setup briefly
+recreates the torrent sidecar and qBittorrent, preserving a previously stopped
+qBittorrent. DNS uses the tunnel resolver, IPv6 is disabled and the firewall is required.
 No application HTTP proxy or direct-Internet fallback is used. Neither service
 gets host networking, credentials for local apps, or private repository files.
 
-After replacing the VPN container, rerun `rag-setup` to rebind dependents.
+Never start a second tunnel with the same WireGuard private key: provider-side
+endpoint roaming can disrupt both sessions. There is only one tunnel here.
+After replacing/restarting the torrent VPN or importing a profile, run
+`den-plus start` to recreate the search/fetch containers in its new namespace.
+Core `den start` also performs this rebind through the add-on hook.
 Test a failed tunnel and a subsequent restart before trusting privacy; never
 disable the firewall to fix search. Some search engines block VPN addresses;
 empty results are reported as errors rather than invented answers.
@@ -117,3 +125,7 @@ Before disabling retrieval or online retrieval, run `den-plus stop`, change
 the switches, and run setup/start. This avoids orphaned enabled services.
 Data is retained. The workstation configuration and SSH keys need their own
 workstation backups.
+Disable online retrieval before turning core torrent VPN protection off.
+The small additive localhost fetch-port mapping can remain until the next
+explicit torrent-container recreation; no web listener remains after the
+add-on web services stop.

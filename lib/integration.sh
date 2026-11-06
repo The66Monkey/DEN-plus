@@ -18,7 +18,8 @@ claim_integration() {
 
 write_compose_integration() {
     local destination="$1"
-    if [[ "$AUDIOBOOKS_ENABLED" != yes && "$LAMP_ENABLED" != yes && "$STALWART_ENABLED" != yes ]]; then
+    if [[ "$AUDIOBOOKS_ENABLED" != yes && "$LAMP_ENABLED" != yes && "$STALWART_ENABLED" != yes &&
+        "${RAG_WEB_ENABLED:-no}" != yes ]]; then
         printf 'services: {}\n' > "$destination"
         return
     fi
@@ -29,6 +30,9 @@ write_compose_integration() {
         fi
         if [[ "$LAMP_ENABLED" == yes ]]; then
             tail -n +2 "$PLUS_DIR/templates/compose.lamp.yml" || return 1
+        fi
+        if [[ "${RAG_WEB_ENABLED:-no}" == yes ]]; then
+            tail -n +2 "$PLUS_DIR/templates/compose.rag-egress.yml" || return 1
         fi
         if [[ "$STALWART_ENABLED" == yes ]]; then
             tail -n +2 "$PLUS_DIR/templates/compose.stalwart.yml" |
@@ -188,7 +192,7 @@ before_backup() {
     done
     if [[ "$AI_ENABLED" == yes || "${RAG_ENABLED:-no}" == yes ]]; then
         state="$(plus_compose ps --status running --services)" || return 1
-        for unit in rag-db rag-vpn rag-search rag-web rag openwebui; do
+        for unit in rag-db rag-search rag-web rag openwebui; do
             if grep -Fxq "$unit" <<< "$state"; then printf '%s\n' "$unit" >> "$file"; fi
         done
     fi
@@ -205,7 +209,7 @@ after_backup() {
             den-audiobooks.service) systemctl start --no-block "$unit" || return 1 ;;
             rag-search|rag-web)
                 plus_compose up -d --no-deps --force-recreate --wait --wait-timeout 300 "$unit" || return 1 ;;
-            openwebui|rag-db|rag-vpn|rag)
+            openwebui|rag-db|rag)
                 plus_compose start --wait --wait-timeout 900 "$unit" || return 1 ;;
             *) fail "Invalid DEN+ backup-state entry: $unit" ;;
         esac

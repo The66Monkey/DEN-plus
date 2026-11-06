@@ -33,6 +33,9 @@ write_compose_integration "$TEMP/addon.yml"
 cat > "$TEMP/base.yml" <<'EOF'
 name: den
 services:
+  torrent-vpn:
+    image: qmcgaw/gluetun:v3
+    networks: [home]
   traefik:
     image: traefik:v3
     networks:
@@ -66,11 +69,16 @@ printf 'use_default_settings: true\n' > "$PLUS_DIR/private/rag-searxng.yml"
 plus_compose config --format json > "$TEMP/rag.json"
 jq -e '.services.rag.network_mode == "host" and
     .services["rag-db"].ports[0].host_ip == "127.0.0.1" and
-    .services["rag-vpn"].ports[0].host_ip == "127.0.0.1" and
-    .services["rag-web"].network_mode == "service:rag-vpn" and
-    .services["rag-search"].network_mode == "service:rag-vpn" and
-    .services["rag-vpn"].environment.FIREWALL == "on" and
+    .services["rag-vpn"] == null and
+    .services["rag-web"].network_mode == "container:den-torrent-vpn-1" and
+    .services["rag-search"].network_mode == "container:den-torrent-vpn-1" and
     .services.rag.environment.HF_HUB_OFFLINE == "1" and
     (.services["rag-db"].image | test("@sha256:[a-f0-9]{64}$")) and
     (.services["rag-search"].image | test("@sha256:[a-f0-9]{64}$"))' "$TEMP/rag.json" >/dev/null
+write_compose_integration "$TEMP/rag-addon.yml"
+docker compose --project-name den --env-file "$PLUS_DIR/.env" \
+    -f "$TEMP/base.yml" -f "$TEMP/rag-addon.yml" config --format json > "$TEMP/egress.json"
+jq -e '.services["torrent-vpn"].ports[0].host_ip == "127.0.0.1" and
+    .services["torrent-vpn"].ports[0].published == "28415" and
+    .services["torrent-vpn"].environment.FIREWALL_INPUT_PORTS == "18427,28415"' "$TEMP/egress.json" >/dev/null
 printf 'DEN+ Compose services, isolated mail routing and model providers passed.\n'

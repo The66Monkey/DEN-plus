@@ -67,7 +67,7 @@ case "$ACTION" in
     hook-after-backup|resume-backup) after_backup ;;
     ai-setup) write_integration; ai_setup ;;
     ai-status) ai_status ;;
-    rag-setup) rag_setup ;;
+    rag-setup) rag_prepare; write_integration; rag_setup ;;
     rag-status)
         plus_compose ps --all
         rag_health_check

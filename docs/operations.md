@@ -43,6 +43,8 @@ No automatic add-on repository updater is installed. For a reviewed DEN+ release
 2. Stop DEN+; copy only the reviewed release's `bin`, `lib`, `templates`, `tools`, `docs`,
    `config`, `VERSION`, README and licenses into its deployment. Preserve `.env`
    and `private` secrets/state. Do not copy `.git`, test media or credentials.
+   Restore executable mode with `sudo chmod 755 /srv/den/plus/deployment/bin/den-plus`
+   after copying from a checkout/archive that stores scripts without execute bits.
 3. Run `sudo den-plus setup`, then verify both health commands, old accounts,
    native GPU generation and an audiobook. Do not blindly downgrade model/data
    schemas after a failed update; restore from a verified pre-update snapshot.

@@ -20,12 +20,26 @@ cmp "$PLUS_DIR/private/rag.env" "$TEMP/original.env"
 ! grep -q POSTGRES_PASSWORD "$PLUS_DIR/private/rag-web.env"
 ! grep -q RAG_API_TOKEN "$PLUS_DIR/private/rag-db.env"
 plus_compose() { printf '%s\n' "$*" >> "$CALLS"; }
+CORE_RUNNING=''
+core_compose() {
+    printf 'core:%s\n' "$*" >> "$CALLS"
+    if [[ "$*" == 'ps --status running --services' ]]; then printf '%s\n' "$CORE_RUNNING"; fi
+}
 rag_start
-[[ "$(wc -l < "$CALLS")" == 1 ]]
+[[ "$(wc -l < "$CALLS")" == 2 ]]
 RAG_WEB_ENABLED=yes
 : > "$CALLS"
 rag_start
-[[ "$(wc -l < "$CALLS")" == 3 ]]
-[[ "$(sed -n '2p' "$CALLS")" == 'up -d --wait --wait-timeout 300 rag-vpn' ]]
-[[ "$(sed -n '3p' "$CALLS")" == 'up -d --no-deps --force-recreate --wait --wait-timeout 300 rag-search rag-web' ]]
+[[ "$(wc -l < "$CALLS")" == 4 ]]
+[[ "$(sed -n '3p' "$CALLS")" == 'core:exec -T torrent-vpn /gluetun-entrypoint healthcheck' ]]
+[[ "$(sed -n '4p' "$CALLS")" == 'up -d --no-deps --force-recreate --wait --wait-timeout 300 rag-search rag-web' ]]
+CORE_RUNNING=qbittorrent
+: > "$CALLS"
+rag_configure_egress
+grep -Fxq 'core:up -d --no-deps --force-recreate --wait --wait-timeout 300 qbittorrent' "$CALLS"
+CORE_RUNNING=''
+: > "$CALLS"
+rag_configure_egress
+grep -Fxq 'core:create --no-deps --force-recreate qbittorrent' "$CALLS"
+! grep -Fq 'core:up -d --no-deps --force-recreate --wait --wait-timeout 300 qbittorrent' "$CALLS"
 printf 'Retrieval starts independently and recreates VPN namespace dependents.\n'
