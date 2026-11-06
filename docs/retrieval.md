@@ -9,7 +9,10 @@ The service uses the cached `sentence-transformers/all-MiniLM-L6-v2` model
 The index records the model and revision and rejects an incompatible change.
 Indexing replaces each source transactionally. Queries combine
 semantic and PostgreSQL full-text rankings, returning at most four excerpts with
-source, revision and update time. Reindex after changes; missing repository
+source, revision and update time. One slot is reserved for the nearest explicit
+project memory when present, so repository chunks cannot crowd out approved
+decisions. Filtered vector queries use iterative HNSW scanning.
+Reindex after changes; missing repository
 sources are removed only after a complete, successful indexing run.
 
 Memory writes are explicit, named and scoped to a namespace. Model responses
@@ -74,6 +77,9 @@ endpoint roaming can disrupt both sessions. There is only one tunnel here.
 After replacing/restarting the torrent VPN or importing a profile, run
 `den-plus start` to recreate the search/fetch containers in its new namespace.
 Core `den start` also performs this rebind through the add-on hook.
+If qBittorrent remained running while its VPN stopped/restarted, run
+`den-plus rag-setup` instead: it also recreates qBittorrent against the current
+namespace, preserving whether it was previously running.
 Test a failed tunnel and a subsequent restart before trusting privacy; never
 disable the firewall to fix search. Some search engines block VPN addresses;
 empty results are reported as errors rather than invented answers.
@@ -129,3 +135,17 @@ Disable online retrieval before turning core torrent VPN protection off.
 The small additive localhost fetch-port mapping can remain until the next
 explicit torrent-container recreation; no web listener remains after the
 add-on web services stop.
+
+## Live smoke test
+
+```bash
+python3 tests/rag-live.py --host den
+python3 tests/rag-live.py --host den --web
+```
+
+These are explicit live tests, not part of the default suite. They briefly
+create/delete an isolated test memory and check namespace isolation, retrieval,
+source attribution and invalid requests. `--web` also sends a public search.
+Disruptive tunnel and full backup/recovery tests require an approved maintenance
+window. A successful smoke test does not measure broad reasoning/tool accuracy
+or prove a Q4/Q5 performance advantage.

@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 import importlib.util
+import io
+import json
+from datetime import datetime, timezone
 import pathlib
 import socket
 import subprocess
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, Mock, patch
+import urllib.error
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -107,6 +112,48 @@ class RetrievalTests(unittest.TestCase):
         result = subprocess.CompletedProcess([], 0, stdout=("\0".join(names) + "\0").encode())
         with patch.object(subprocess, "run", return_value=result):
             self.assertEqual(list(client.tracked_files(ROOT)), names[:3])
+
+    def test_nul_only_content_cannot_erase_source(self):
+        store = object.__new__(service.Store)
+        with self.assertRaises(service.InvalidRequest):
+            store.index({"namespace": "test", "source": "repo:test.md",
+                         "revision": "test", "content": "\x00"})
+
+    def test_web_dependency_errors_remain_explicit(self):
+        error = urllib.error.HTTPError("http://localhost", 502, "Bad Gateway", {},
+                                       io.BytesIO(b'{"error":"Search returned no results"}'))
+        handler = object.__new__(service.Handler)
+        body = json.dumps({"namespace": "test", "query": "test"}).encode()
+        handler.headers = {"Authorization": "Bearer " + "a" * 64, "Content-Length": str(len(body))}
+        handler.rfile = io.BytesIO(body)
+        handler.path = "/web/search"
+        handler.server = SimpleNamespace(store=SimpleNamespace(
+            dispatch=Mock(side_effect=error), psycopg=SimpleNamespace(Error=RuntimeError)))
+        handler.reply = Mock()
+        with patch.dict("os.environ", {"RAG_API_TOKEN": "a" * 64}), self.assertLogs("den-rag"):
+            handler.do_POST()
+        status, response = handler.reply.call_args.args
+        self.assertEqual(status, 502)
+        self.assertIn("Search returned no results", response["error"])
+
+    def test_explicit_memory_is_not_crowded_out(self):
+        store = object.__new__(service.Store)
+        store.encode = Mock(return_value=[[0] * 384])
+        db = MagicMock()
+        db.__enter__.return_value = db
+        store.connect = Mock(return_value=db)
+        now = datetime.now(timezone.utc)
+        rows = [(1, "memory:policy", "a", 0, "Use PostgreSQL.", now)]
+        rows += [(i, f"repo:doc{i}.md", "a", 0, "Some documentation.", now) for i in range(2, 6)]
+        db.execute.side_effect = [
+            Mock(), Mock(fetchall=Mock(return_value=[(2,), (3,), (4,), (5,)])),
+            Mock(fetchall=Mock(return_value=[])),
+            Mock(fetchall=Mock(return_value=[(1,)])),
+            Mock(fetchall=Mock(return_value=rows)),
+        ]
+        result = store.query({"namespace": "test", "query": "What policy was remembered?"})
+        self.assertEqual(len(result["evidence"]), 4)
+        self.assertEqual(result["evidence"][0]["source"], "memory:policy")
 
 
 if __name__ == "__main__":

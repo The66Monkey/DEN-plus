@@ -123,6 +123,8 @@ class Store:
         if source.startswith("memory:") and not data.get("_memory"):
             raise InvalidRequest("Use the explicit memory endpoint for memories")
         pieces = chunks(content)
+        if not pieces:
+            raise InvalidRequest("content must contain non-NUL text")
         embeddings = self.encode(pieces)
         expires = data.get("_expires")
         with self.connect() as db:
@@ -142,6 +144,7 @@ class Store:
         query = text_field(data, "query", 2000)
         embedding = vector(self.encode([query])[0])
         with self.connect() as db:
+            db.execute("SET LOCAL hnsw.iterative_scan = strict_order")
             semantic = db.execute(
                 "SELECT id FROM rag_chunks WHERE namespace=%s "
                 "AND (expires_at IS NULL OR expires_at>now()) "
@@ -156,6 +159,13 @@ class Store:
                 (namespace, query, query),
             ).fetchall()
             ids = fuse([row[0] for row in semantic], [row[0] for row in lexical], 4)
+            memory = db.execute(
+                "SELECT id FROM rag_chunks WHERE namespace=%s AND source LIKE 'memory:%%' "
+                "ORDER BY embedding <=> %s::vector LIMIT 1", (namespace, embedding),
+            ).fetchall()
+            if memory:
+                remembered = memory[0][0]
+                ids = [remembered] + [item for item in ids if item != remembered][:3]
             rows = db.execute(
                 "SELECT id,source,revision,ordinal,content,updated_at FROM rag_chunks "
                 "WHERE namespace=%s AND id=ANY(%s)", (namespace, ids),
@@ -268,6 +278,10 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, KeyError) as error:
             LOG.warning("Rejected request: %s", error)
             self.reply(400, {"error": str(error)})
+        except urllib.error.HTTPError as error:
+            detail = error.read(4096).decode("utf-8", errors="replace")
+            LOG.warning("Web dependency returned HTTP %s: %s", error.code, detail)
+            self.reply(502, {"error": f"Web retrieval HTTP {error.code}: {detail}"})
         except (self.server.store.psycopg.Error, OSError, urllib.error.URLError):
             LOG.exception("Retrieval dependency failed")
             self.reply(502, {"error": "Retrieval dependency failed; check den-plus rag logs"})
