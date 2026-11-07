@@ -1,0 +1,10 @@
+services:
+  jellyfin:
+    volumes:
+      - type: bind
+        source: /mnt/den-nas
+        target: /nas
+        read_only: true
+        bind:
+          create_host_path: false
+          propagation: rslave

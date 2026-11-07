@@ -108,10 +108,11 @@ class RetrievalTests(unittest.TestCase):
 
     def test_committed_file_allowlist(self):
         names = ["bin/den-plus", "templates/systemd/den-ai.service", "docs/ai.md",
+                 "templates/systemd/den-plus-nas.mount", "templates/systemd/den-plus-nas.automount",
                  ".env", "private/secret.py", "docs/passwords.md", "models/large.gguf"]
         result = subprocess.CompletedProcess([], 0, stdout=("\0".join(names) + "\0").encode())
         with patch.object(subprocess, "run", return_value=result):
-            self.assertEqual(list(client.tracked_files(ROOT)), names[:3])
+            self.assertEqual(list(client.tracked_files(ROOT)), names[:5])
 
     def test_nul_only_content_cannot_erase_source(self):
         store = object.__new__(service.Store)

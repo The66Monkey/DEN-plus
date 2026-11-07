@@ -11,6 +11,7 @@ source "$CORE_CHECKOUT/lib/deploy.sh"
 source "$ROOT/lib/core.sh"
 source "$ROOT/lib/ai.sh"
 source "$ROOT/lib/rag.sh"
+source "$ROOT/lib/nas.sh"
 source "$ROOT/lib/audiobooks.sh"
 source "$ROOT/lib/integration.sh"
 TEMP="$(mktemp -d)"
@@ -37,7 +38,9 @@ read_plus_settings "$ROOT/config/example.env"
 LAMP_ENABLED=no
 STALWART_ENABLED=no
 for invalid in 'AI_ENABLED=maybe' 'AI_MODEL=bad model' 'DOMAIN=example.net' \
-    'RAG_ENABLED=maybe' 'RAG_WEB_ENABLED=yes' \
+    'RAG_ENABLED=maybe' 'RAG_WEB_ENABLED=yes' 'NAS_ENABLED=maybe' 'NAS_ENABLED=yes' \
+    'NAS_SERVER=8.8.8.8' 'NAS_SERVER=192.168.50.999' 'NAS_SHARE=../media' \
+    'NAS_SHARE=media,guest' 'NAS_UID=012' 'NAS_GID=-1' \
     'AI_REMOTE_OLLAMA_URL=http://192.168.1.2:11434' 'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:65536' \
     'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:11435' 'AUDIOBOOKS_DEVICE=gpu' \
     'LAMP_ENABLED=maybe' 'STALWART_ENABLED=maybe' 'SMTP_BIND_ADDRESS=999.0.0.1' \

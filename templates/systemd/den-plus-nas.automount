@@ -1,0 +1,8 @@
+[Unit]
+Description=DEN+ optional on-demand NAS media
+
+[Automount]
+Where=/mnt/den-nas/media
+
+[Install]
+WantedBy=multi-user.target

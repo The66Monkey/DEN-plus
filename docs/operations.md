@@ -10,6 +10,7 @@ sudo den-plus stop
 sudo den-plus check
 sudo den-plus ai-status
 sudo den-plus audiobooks-status
+sudo den-plus nas-status
 ```
 
 Integrated core start/stop/check dispatches to DEN+'s trusted private hook.
@@ -19,10 +20,14 @@ in DEN's core Compose project so Traefik can route mail TLS and the private
 website. Narration only contributes Nextcloud inbox mounts; Jellyfin remains
 core-owned.
 
+[Optional NAS media](nas.md) uses CIFS/systemd automounts and independent bounded
+retry checks. NAS outages never fail core health; no additional database/platform
+is installed.
+
 ## Backups
 
 Use `sudo den backup`. Its `before-backup` hook records the currently running
-WebUI, native Ollama, narration timer/worker before stopping them; `after-backup`
+WebUI, native Ollama, narration timer/worker and optional NAS probe timer before stopping them; `after-backup`
 restores that exact state even after snapshot failure. DEN then stops its core
 Compose project, including enabled Stalwart and LAMP services, while snapshotting.
 A stopped model server is not automatically started. Runtime profiles/work

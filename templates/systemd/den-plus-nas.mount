@@ -1,0 +1,11 @@
+[Unit]
+Description=DEN+ optional read-only SMB media
+Wants=network-online.target
+After=network-online.target
+
+[Mount]
+What=//@NAS_SERVER@/@NAS_SHARE@
+Where=/mnt/den-nas/media
+Type=cifs
+Options=credentials=/etc/den-plus/nas.credentials,vers=3.1.1,sec=ntlmssp,ro,uid=@NAS_UID@,gid=@NAS_GID@,forceuid,forcegid,file_mode=0440,dir_mode=0550,nosuid,nodev,noexec,context=system_u:object_r:container_file_t:s0
+TimeoutSec=20

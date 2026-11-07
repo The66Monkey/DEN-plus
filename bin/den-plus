@@ -11,6 +11,8 @@ Usage: sudo den-plus <command>
   start | stop | check    Manage only DEN+ services
   ai-setup | ai-status    Provision/chat model status
   rag-setup | rag-status  Provision/check retrieval and optional VPN web search
+  nas-setup | nas-status  Provision/show optional read-only SMB media
+  nas-check               Check/retry NAS without restarting core services
   audiobooks-setup        Provision narration and voice preview
   audiobooks-status       Show conversion state and errors
   audiobooks-run          Start an inbox check asynchronously
@@ -37,6 +39,7 @@ read_plus_settings "$PLUS_DIR/.env"
 DEPLOY_DIR="$PLUS_DIR"
 source "$ROOT/lib/ai.sh"
 source "$ROOT/lib/rag.sh"
+source "$ROOT/lib/nas.sh"
 source "$ROOT/lib/audiobooks.sh"
 source "$ROOT/lib/integration.sh"
 case "$ACTION" in
@@ -73,6 +76,12 @@ case "$ACTION" in
         rag_health_check
         ;;
     power-setup) configure_nvidia_power ;;
+    nas-setup) nas_setup; write_integration ;;
+    nas-status) nas_status ;;
+    nas-check)
+        [[ "$NAS_ENABLED" == yes ]] || fail 'NAS management is disabled.'
+        systemctl start den-plus-nas-check.service
+        ;;
     audiobooks-setup) write_integration; audiobooks_setup ;;
     lamp-setup|stalwart-setup) plus_prepare; write_integration ;;
     audiobooks-status) audiobooks_status ;;

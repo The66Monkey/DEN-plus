@@ -11,6 +11,11 @@ read_plus_settings() {
     AI_REMOTE_OLLAMA_URL=
     RAG_ENABLED=no
     RAG_WEB_ENABLED=no
+    NAS_ENABLED=no
+    NAS_SERVER=
+    NAS_SHARE=media
+    NAS_UID=1000
+    NAS_GID=1000
     AUDIOBOOKS_ENABLED=no
     AUDIOBOOKS_USER='admin'
     AUDIOBOOKS_VOICE=af_heart
@@ -32,7 +37,7 @@ read_plus_settings() {
         [[ "$line" == *=* ]] || fail 'Use unquoted KEY=value lines in DEN+ settings.'
         key="${line%%=*}"; value="${line#*=}"
         case "$key" in
-            AI_ENABLED|AI_MODEL|AI_REMOTE_OLLAMA_URL|RAG_ENABLED|RAG_WEB_ENABLED|AUDIOBOOKS_ENABLED|AUDIOBOOKS_USER|AUDIOBOOKS_VOICE|AUDIOBOOKS_LANG|AUDIOBOOKS_DEVICE|LAMP_ENABLED|STALWART_ENABLED|SMTP_BIND_ADDRESS|SMTP_PORT|MAILBOX_BIND_ADDRESS|MAILBOX_SUBMISSION_PORT|MAILBOX_IMAPS_PORT|STALWART_SETUP_PORT|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) ;;
+            AI_ENABLED|AI_MODEL|AI_REMOTE_OLLAMA_URL|RAG_ENABLED|RAG_WEB_ENABLED|NAS_ENABLED|NAS_SERVER|NAS_SHARE|NAS_UID|NAS_GID|AUDIOBOOKS_ENABLED|AUDIOBOOKS_USER|AUDIOBOOKS_VOICE|AUDIOBOOKS_LANG|AUDIOBOOKS_DEVICE|LAMP_ENABLED|STALWART_ENABLED|SMTP_BIND_ADDRESS|SMTP_PORT|MAILBOX_BIND_ADDRESS|MAILBOX_SUBMISSION_PORT|MAILBOX_IMAPS_PORT|STALWART_SETUP_PORT|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) ;;
             *) fail "Unknown DEN+ setting: $key" ;;
         esac
         [[ ! -v "seen[$key]" ]] || fail "Duplicate DEN+ setting: $key"
@@ -41,7 +46,17 @@ read_plus_settings() {
     done < "$file"
     [[ "$AI_ENABLED" =~ ^(yes|no)$ && "$AUDIOBOOKS_ENABLED" =~ ^(yes|no)$ &&
         "$LAMP_ENABLED" =~ ^(yes|no)$ && "$STALWART_ENABLED" =~ ^(yes|no)$ &&
-        "$RAG_ENABLED" =~ ^(yes|no)$ && "$RAG_WEB_ENABLED" =~ ^(yes|no)$ ]] || fail 'Feature switches must be yes or no.'
+        "$RAG_ENABLED" =~ ^(yes|no)$ && "$RAG_WEB_ENABLED" =~ ^(yes|no)$ &&
+        "$NAS_ENABLED" =~ ^(yes|no)$ ]] || fail 'Feature switches must be yes or no.'
+    [[ "$NAS_SHARE" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$ ]] || fail 'NAS_SHARE must be one simple SMB share name.'
+    [[ "$NAS_UID" =~ ^(0|[1-9][0-9]{0,8})$ && "$NAS_GID" =~ ^(0|[1-9][0-9]{0,8})$ ]] ||
+        fail 'NAS_UID and NAS_GID must be numeric IDs from 0 to 999999999.'
+    if [[ "$NAS_ENABLED" == yes || -n "$NAS_SERVER" ]]; then
+        local nas_address
+        nas_address="$(ipv4_number "$NAS_SERVER")" || fail 'NAS_SERVER must be a canonical private IPv4 address.'
+        (( (nas_address >> 24) == 10 || (nas_address >> 20) == 2753 ||
+            (nas_address >> 16) == 49320 )) || fail 'NAS_SERVER must be a private LAN address.'
+    fi
     [[ "$RAG_WEB_ENABLED" != yes || "$RAG_ENABLED" == yes ]] || fail 'Online retrieval requires RAG_ENABLED=yes.'
     [[ "$AI_MODEL" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$ ]] || fail 'AI_MODEL must be an Ollama tag without whitespace.'
     [[ -z "$AI_REMOTE_OLLAMA_URL" || "$AI_REMOTE_OLLAMA_URL" =~ ^http://127\.0\.0\.1:([1-9][0-9]{0,4})$ ]] || fail 'Workstation endpoint must use HTTP localhost with an explicit port.'

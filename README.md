@@ -14,6 +14,8 @@ This repository owns optional services and workflows:
 - **Stalwart mail** with SMTP, IMAPS, submission and administration.
 - A private **PHP/Apache LAMP website** behind DEN's HTTPS edge.
 - Optional persistent NVIDIA board power limits.
+- Optional read-only **SMB NAS media**, with systemd automount and independent
+  bounded retry checks; NAS outages do not block core DEN.
 
 No cloud AI inference or subscription is enabled. Setup downloads
 software/model assets; narration runs without external networking. The source
@@ -44,6 +46,7 @@ fork or duplicate DEN's base application stack.
 - [AI, GPU memory and workstation model selection](docs/ai.md)
 - [Local retrieval, persistent memory and VPN web search](docs/retrieval.md)
 - [Offline audiobooks and narrator previews](docs/audiobooks.md)
+- [Optional NAS media management](docs/nas.md)
 - [Stalwart mail](docs/mail.md)
 - [Private LAMP site](docs/lamp.md)
 - [Backup, recovery and separate updates](docs/operations.md)

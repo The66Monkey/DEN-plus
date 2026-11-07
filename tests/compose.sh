@@ -4,6 +4,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/lib/core.sh"
 source "$ROOT/lib/integration.sh"
+# shellcheck source=/dev/null
+source "${DEN_CORE_CHECKOUT:-$ROOT/../DEN}/lib/core.sh"
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
@@ -29,6 +31,7 @@ jq -e '.services.openwebui.environment.OLLAMA_BASE_URLS == "http://127.0.0.1:114
 read_plus_settings "$PLUS_DIR/.env"
 LAMP_ENABLED=yes
 STALWART_ENABLED=yes
+NAS_ENABLED=yes
 write_compose_integration "$TEMP/addon.yml"
 cat > "$TEMP/base.yml" <<'EOF'
 name: den
@@ -41,6 +44,8 @@ services:
     networks:
       home:
         ipv4_address: 172.30.44.2
+  jellyfin:
+    image: jellyfin/jellyfin:latest
 networks:
   home:
     ipam:
@@ -59,6 +64,10 @@ jq -e '.services.traefik.networks.home.ipv4_address == "172.30.44.2" and
     .services.traefik.networks["den-plus-mail-proxy"].ipv4_address == "172.31.254.2" and
     .services["stalwart-mail"].networks["den-plus-mail-proxy"].aliases == ["stalwart-mail-proxy"] and
     .networks["den-plus-mail-proxy"].internal == true' "$TEMP/services.json" >/dev/null
+jq -e '.services.jellyfin.volumes[0].source == "/mnt/den-nas" and
+    .services.jellyfin.volumes[0].target == "/nas" and
+    .services.jellyfin.volumes[0].read_only == true and
+    .services.jellyfin.volumes[0].bind.propagation == "rslave"' "$TEMP/services.json" >/dev/null
 RAG_ENABLED=yes
 RAG_WEB_ENABLED=yes
 sed -i -e 's/^RAG_ENABLED=.*/RAG_ENABLED=yes/' -e 's/^RAG_WEB_ENABLED=.*/RAG_WEB_ENABLED=yes/' "$PLUS_DIR/.env"

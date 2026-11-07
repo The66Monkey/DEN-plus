@@ -20,6 +20,11 @@ The workstation importer also has mocked registration/skip/failure checks.
 Narration checks cover sentence/dialogue boundaries, abbreviations and decimals,
 punctuation-preferred phoneme splits, exact silence-frame counts, source order,
 and narration-version cache invalidation.
+Optional NAS tests cover private credentials, refusal of unowned mounts, settings,
+actual CIFS source/read-only checks, bounded failed-mount/read retries, status
+records, non-unmount lifecycle, prior probe-timer restoration and Jellyfin bind
+propagation. Systemd mount/automount definitions are included in committed RAG
+indexing without indexing runtime credentials.
 Regression coverage includes short opening commas that must not be skipped
 and the reported "compared to the upgrade" phrase staying in one inference
 chunk. The punctuation-first revision was also exercised on the live GTX 970
@@ -70,6 +75,26 @@ including the dedicated retrieval database. Existing standalone data/private
 configuration remain available for administrator-controlled rollback.
 **A reboot and destructive full restore have not been tested.** Earlier
 pre-split GPU checks remain historical evidence, not proof of every new setup.
+
+## Optional NAS live validation
+
+On the approved Fedora 45 deployment, the existing read-only SMB 3.1.1 mount
+was explicitly migrated from fstab to DEN+ ownership, preserving credentials,
+UID/GID, security flags and SELinux labeling. Jellyfin remained able to read
+the actual propagated CIFS submount. Generated mount/automount/check units
+passed systemd verification.
+
+An isolated, nonexistent SMB share failed exactly three attempts and produced
+an explicit unavailable record. The production NAS was untouched, core health
+still passed, and the private homepage returned HTTP 200. Disposable test units,
+status files and mountpoints were removed afterward.
+
+A real encrypted DEN backup preserved a deliberately stopped NAS probe timer.
+The saved credential file was restored into an isolated directory and compared
+exactly without disclosing its contents; the restore copy was removed. The probe
+timer was returned to its original active state. Production NAS and core
+post-boot checks then passed. These tests do not cover kernel-level stuck I/O,
+a new reboot with the managed NAS units or destructive full-server recovery.
 
 On a spare host, verify preserved old WebUI accounts/secret, LAN/VPN-only HTTPS,
 workstation-online/offline selection, native unit recreation, reboot, pause/

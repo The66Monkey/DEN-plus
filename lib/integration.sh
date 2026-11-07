@@ -19,7 +19,7 @@ claim_integration() {
 write_compose_integration() {
     local destination="$1"
     if [[ "$AUDIOBOOKS_ENABLED" != yes && "$LAMP_ENABLED" != yes && "$STALWART_ENABLED" != yes &&
-        "${RAG_WEB_ENABLED:-no}" != yes ]]; then
+        "${RAG_WEB_ENABLED:-no}" != yes && "${NAS_ENABLED:-no}" != yes ]]; then
         printf 'services: {}\n' > "$destination"
         return
     fi
@@ -33,6 +33,9 @@ write_compose_integration() {
         fi
         if [[ "${RAG_WEB_ENABLED:-no}" == yes ]]; then
             tail -n +2 "$PLUS_DIR/templates/compose.rag-egress.yml" || return 1
+        fi
+        if [[ "${NAS_ENABLED:-no}" == yes ]]; then
+            tail -n +2 "$PLUS_DIR/templates/compose.nas.yml" || return 1
         fi
         if [[ "$STALWART_ENABLED" == yes ]]; then
             tail -n +2 "$PLUS_DIR/templates/compose.stalwart.yml" |
@@ -116,6 +119,11 @@ write_integration() (
 plus_prepare() {
     configure_nvidia_power || return 1
     rag_prepare || return 1
+    if [[ "${NAS_ENABLED:-no}" == yes ]]; then
+        nas_prepare || return 1
+    else
+        nas_setup || return 1
+    fi
     if [[ "$LAMP_ENABLED" == yes ]]; then
         [[ ! -L "$DATA_DIR" && ! -L "$DATA_DIR/lamp" && ! -L "$DATA_DIR/lamp/www" ]] || fail 'LAMP storage paths cannot be symlinks.'
         install -d -m 755 "$DATA_DIR/lamp/www" || return 1
@@ -162,6 +170,7 @@ EOF
 }
 
 plus_start() {
+    nas_start || return 1
     rag_start || return 1
     if [[ "$AI_ENABLED" == yes ]]; then
         ai_start || return 1
@@ -171,6 +180,7 @@ plus_start() {
 }
 
 plus_stop() {
+    nas_stop || return 1
     audiobooks_stop || return 1
     if [[ "$AI_ENABLED" == yes || "${RAG_ENABLED:-no}" == yes || -f "$PLUS_DIR/private/rag.env" ]]; then
         plus_compose stop --timeout 120 || return 1
@@ -184,6 +194,7 @@ before_backup() {
     local -a units=()
     if [[ "$AUDIOBOOKS_ENABLED" == yes ]]; then units+=(den-audiobooks.timer den-audiobooks.service); fi
     if [[ "$AI_ENABLED" == yes ]]; then units+=(den-ai-ollama.service); fi
+    if [[ "${NAS_ENABLED:-no}" == yes ]]; then units+=(den-plus-nas-check.timer); fi
     install -d -m 700 "$DATA_DIR/cache/addons" || return 1
     : > "$file"
     for unit in "${units[@]}"; do
@@ -205,7 +216,7 @@ after_backup() {
     while IFS= read -r unit; do
         case "$unit" in
             den-ai-ollama.service) systemctl start "$unit" || return 1 ;;
-            den-audiobooks.timer) systemctl start "$unit" || return 1 ;;
+            den-audiobooks.timer|den-plus-nas-check.timer) systemctl start "$unit" || return 1 ;;
             den-audiobooks.service) systemctl start --no-block "$unit" || return 1 ;;
             rag-search|rag-web)
                 plus_compose up -d --no-deps --force-recreate --wait --wait-timeout 300 "$unit" || return 1 ;;

@@ -20,6 +20,7 @@ systemctl() {
     printf 'systemctl:%s\n' "$*" >> "$CALLS"
     case "$*" in
         'is-active den-audiobooks.timer') echo active ;;
+        'is-active den-plus-nas-check.timer') echo active ;;
         'is-active den-audiobooks.service') echo "$WORKER"; [[ "$WORKER" == active ]] ;;
         'is-active den-ai-ollama.service') echo "$OLLAMA"; [[ "$OLLAMA" == active ]] ;;
         'start den-ai-ollama.service') [[ "$FAIL_RESUME" == no ]] ;;
@@ -68,4 +69,12 @@ done
 for service in rag-search rag-web; do
     grep -Fxq "compose:up -d --no-deps --force-recreate --wait --wait-timeout 300 $service" "$CALLS"
 done
+NAS_ENABLED=yes
+WORKER=inactive
+: > "$CALLS"
+before_backup
+grep -Fxq den-plus-nas-check.timer "$STATE"
+after_backup
+grep -Fxq 'systemctl:start den-plus-nas-check.timer' "$CALLS"
+[[ ! -e "$STATE" ]]
 printf 'DEN+ prior-state restoration, failed pause/resume and stale-state checks passed.\n'
