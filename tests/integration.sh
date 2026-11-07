@@ -151,4 +151,7 @@ ai_install() { printf 'ai-install\n' >> "$CALLS"; }
 plus_prepare
 grep -Fxq power "$CALLS"
 [[ "$(grep -n '^power$' "$CALLS" | cut -d: -f1)" -lt "$(grep -n '^ai-prepare$' "$CALLS" | cut -d: -f1)" ]]
+grep -Fxq 'After=akmods.service' "$ROOT/templates/systemd/den-gpu-ready.conf"
+grep -Fxq 'Wants=akmods.service' "$ROOT/templates/systemd/den-gpu-ready.conf"
+grep -Fq 'After=akmods.service ' "$ROOT/templates/systemd/den-nvidia-power.service"
 printf 'DEN+ settings, stable secrets, core delegation, integration ownership, DNS failure and Nextcloud checks passed.\n'

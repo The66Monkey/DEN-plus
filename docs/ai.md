@@ -70,6 +70,14 @@ CUDA 13 skips an old GPU. A GTX 970 with a 580-series driver was previously
 verified generating the 3B model on GPU. Other hosts require a real test.
 Jellyfin and narration can contend for memory/compute.
 
+With a configured or retained NVIDIA power policy, DEN+ installs an additive
+`den.service` drop-in ordering startup after Fedora's `akmods.service`. The
+power-policy unit waits for it too. Kernel/distribution upgrades can rebuild
+the driver during boot; starting DEN before that finishes otherwise prevents
+the core containers from starting. An unsuccessful build still requires repair:
+inspect `journalctl -u akmods.service -b` and retry `systemctl start den.service`
+after the GPU responds. No driver errors are bypassed and the power cap remains.
+
 ## Workstation Ollama
 
 Keep workstation Ollama on localhost and set DEN+'s endpoint:

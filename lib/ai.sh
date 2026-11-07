@@ -119,6 +119,11 @@ configure_nvidia_power() {
     install -d -m 755 /usr/local/libexec || return 1
     install -m 755 "$DEPLOY_DIR/templates/nvidia-power-limit.sh" /usr/local/libexec/den-plus-nvidia-power || return 1
     restorecon /usr/local/libexec/den-plus-nvidia-power || return 1
+    if [[ -n "${NVIDIA_POWER_LIMIT_W:-}" || -e /etc/den-plus/nvidia-power.env ]]; then
+        install -d -m 755 /etc/systemd/system/den.service.d || return 1
+        install -m 644 "$DEPLOY_DIR/templates/systemd/den-gpu-ready.conf" \
+            /etc/systemd/system/den.service.d/den-plus-gpu.conf || return 1
+    fi
     systemctl daemon-reload || return 1
     if [[ -z "${NVIDIA_POWER_LIMIT_W:-}" ]]; then
         if [[ -e /etc/den-plus/nvidia-power.env ]]; then
@@ -127,6 +132,8 @@ configure_nvidia_power() {
         return 0
     fi
     command -v nvidia-smi >/dev/null || fail 'A working NVIDIA driver is required for the requested power cap.'
+    nvidia-smi -i "$NVIDIA_GPU_ID" --query-gpu=name --format=csv,noheader >/dev/null ||
+        fail 'NVIDIA GPU is not ready; check akmods.service and the driver build, then retry DEN startup.'
     NVIDIA_GPU_ID="$NVIDIA_GPU_ID" NVIDIA_POWER_LIMIT_W="$NVIDIA_POWER_LIMIT_W" \
         bash "$DEPLOY_DIR/templates/nvidia-power-limit.sh" || return 1
     install -d -m 755 /etc/den-plus || return 1

@@ -1,6 +1,7 @@
 [Unit]
 Description=Apply and verify DEN+ NVIDIA power limit
-After=systemd-modules-load.service nvidia-persistenced.service
+Wants=akmods.service
+After=akmods.service systemd-modules-load.service nvidia-persistenced.service
 Before=docker.service den-ai-ollama.service
 ConditionPathExists=/etc/den-plus/nvidia-power.env
 
