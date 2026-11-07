@@ -52,7 +52,9 @@ retrieved evidence over SSH and answered using local Q5 inference with zero
 premium requests. Retrieval measured 0.31 seconds in one end-to-end run; model
 generation took 334.58 seconds with the initial larger context. The evidence
 budget was subsequently reduced. These samples are not a latency or accuracy
-benchmark, and Q4 was not substituted.
+benchmark, and Q4 was not substituted. A later bounded-memory call retrieved
+evidence in 0.87 seconds and completed local generation in 147.94 seconds with
+zero premium requests; it correctly cited the approved architecture memory.
 
 Web search and page fetching use the existing torrent VPN namespace, not a
 second WireGuard session. Live tests checked matching fetch/torrent egress,

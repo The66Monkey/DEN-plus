@@ -49,9 +49,10 @@ fork or duplicate DEN's base application stack.
 - [Backup, recovery and separate updates](docs/operations.md)
 - [Validation and test limits](docs/testing.md)
 
-**Repository split status:** software/documentation are separated; the existing
-server is deliberately unchanged. Its old commands remain until an explicit
-migration. The add-on installer is tested with local/mocked integration checks;
-the separated installer has not been deployed to that server.
+**Repository split status:** software/documentation are separated. An explicitly
+approved Fedora deployment has now migrated its existing WebUI accounts/chats
+and native services to DEN+. Retrieval, shared-VPN egress, encrypted backup and
+prior-state restoration have live coverage; reboot and destructive full restore
+remain untested. See [validation and limits](docs/testing.md).
 
 Software: [MIT](LICENSE). Documentation: [CC BY 4.0](LICENSE-docs).
