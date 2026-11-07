@@ -68,6 +68,12 @@ Failures persist with explicit errors and are skipped until retry or changed
 content/settings; other books can proceed. Retry retains completed output.
 Shutdown interrupts a running book, which restarts from the beginning.
 
+The worker reuses one eSpeak backend per book. Creating a backend for every
+sentence accumulates shared-library copies in temporary storage and can exhaust
+the service's 3 GiB memory limit on long books, preventing publication. This fix
+preserves narration settings and existing output identities; missing output is
+regenerated automatically.
+
 ## Narrator preview and GPU policy
 
 Default: **af_heart / en-us**, a US-English female voice. For UK-English female,

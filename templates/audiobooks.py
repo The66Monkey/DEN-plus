@@ -114,6 +114,36 @@ def narration_segments(text, tokenizer, lang):
                 yield sentence, phrase, pause
 
 
+class NarrationTokenizer:
+    def __init__(self, tokenizer, lang):
+        from phonemizer.backend import EspeakBackend
+        from kokoro_onnx.config import VOCAB
+
+        self.tokenizer = tokenizer
+        self.lang = lang
+        self.vocab = VOCAB
+        # The convenience phonemize API loads a new shared library per sentence.
+        self.backend = EspeakBackend(lang, preserve_punctuation=True, with_stress=True)
+
+    def phonemize(self, text, lang):
+        if lang != self.lang:
+            raise ValueError(f"Narration language changed from {self.lang} to {lang}.")
+        text = self.tokenizer.normalize_text(text)
+        if not text:
+            return ""
+        phonemes = self.backend.phonemize([text], strip=True)[0]
+        # Preserve kokoro-onnx's pronunciation corrections and vocabulary filtering.
+        phonemes = phonemes.replace("k\u0259k\u02c8o\u02d0\u0279o\u028a", "k\u02c8o\u028ak\u0259\u0279o\u028a")
+        phonemes = phonemes.replace("k\u0259k\u02c8\u0254\u02d0\u0279\u0259\u028a", "k\u02c8\u0259\u028ak\u0259\u0279\u0259\u028a")
+        for before, after in (("\u02b2", "j"), ("r", "\u0279"), ("x", "k"), ("\u026c", "l")):
+            phonemes = phonemes.replace(before, after)
+        phonemes = re.sub(r"(?<=[a-z\u0279\u02d0])(?=h\u02c8\u028cnd\u0279\u026ad)", " ", phonemes)
+        phonemes = re.sub(r' z(?=[;:,.!?\u00a1\u00bf\u2014\u2026"\u00ab\u00bb\u201c\u201d ]|$)', "z", phonemes)
+        if lang == "en-us":
+            phonemes = re.sub(r"(?<=n\u02c8a\u026an)ti(?!\u02d0)", "di", phonemes)
+        return "".join(character for character in phonemes if character in self.vocab).strip()
+
+
 def chapters(source):
     if source.suffix.lower() == ".txt":
         yield source.stem, source.read_text(encoding="utf-8-sig")
@@ -215,6 +245,7 @@ def generate(source, destination, models, voice, lang, device, probe=False):
         raise ValueError(f"Unknown Kokoro voice: {voice}")
     if lang not in model.get_languages():
         raise ValueError(f"Unknown Kokoro language: {lang}")
+    tokenizer = NarrationTokenizer(model.tokenizer, lang)
     count = 0
     duration = 0.0
     max_phonemes = 0
@@ -225,7 +256,7 @@ def generate(source, destination, models, voice, lang, device, probe=False):
         LOG.info("Narrating track %s: %s (%s)", count, title, device)
         wav = destination / "track.wav"
         with sf.SoundFile(wav, mode="w", samplerate=24000, channels=1, subtype="PCM_16") as stream:
-            for sentence, phonemes, pause in narration_segments(text, model.tokenizer, lang):
+            for sentence, phonemes, pause in narration_segments(text, tokenizer, lang):
                 max_phonemes = max(max_phonemes, len(phonemes))
                 if device == "cuda" and gpu_free() < 512:
                     raise Deferred("GPU headroom fell below 512 MiB; restarting this book later.")

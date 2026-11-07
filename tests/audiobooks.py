@@ -171,6 +171,7 @@ class AudiobookTests(unittest.TestCase):
 
         with patch.dict("sys.modules", {"numpy": numpy, "soundfile": soundfile}), \
                 patch.object(worker, "create_model", return_value=model), \
+                patch.object(worker, "NarrationTokenizer", return_value=model.tokenizer), \
                 patch.object(worker.subprocess, "run", side_effect=encode):
             worker.generate(source, destination, self.root, "af_heart", "en-us", "cpu")
         self.assertEqual([call.args[0] for call in numpy.zeros.call_args_list], [7200, 14400, 14400])
@@ -181,6 +182,50 @@ class AudiobookTests(unittest.TestCase):
         self.assertAlmostEqual(metadata["audio_seconds"], 1.53)
         self.assertEqual(metadata["narration_version"], worker.NARRATION_VERSION)
         self.assertLessEqual(metadata["max_phoneme_characters"], worker.MAX_PHONEME_CHARS)
+
+    def test_narration_reuses_one_espeak_backend(self):
+        backend_module = MagicMock()
+        config_module = MagicMock()
+        config_module.VOCAB = set("Hello. Next!")
+        tokenizer = MagicMock()
+        tokenizer.normalize_text.side_effect = lambda text: text.strip()
+        backend = backend_module.EspeakBackend.return_value
+        backend.phonemize.side_effect = lambda texts, **_: texts
+        with patch.dict("sys.modules", {
+            "phonemizer.backend": backend_module, "kokoro_onnx.config": config_module,
+        }):
+            persistent = worker.NarrationTokenizer(tokenizer, "en-us")
+            for _ in range(1000):
+                self.assertEqual(persistent.phonemize(" Hello. ", "en-us"), "Hello.")
+            self.assertEqual(persistent.phonemize("   ", "en-us"), "")
+            with self.assertRaises(ValueError):
+                persistent.phonemize("Hello.", "en-gb")
+        backend_module.EspeakBackend.assert_called_once_with(
+            "en-us", preserve_punctuation=True, with_stress=True)
+        self.assertEqual(backend.phonemize.call_count, 1000)
+        backend.phonemize.assert_called_with(["Hello."], strip=True)
+
+    def test_persistent_phonemizer_preserves_kokoro_corrections(self):
+        phonemes = (
+            "k\u0259k\u02c8o\u02d0\u0279o\u028a k\u0259k\u02c8\u0254\u02d0\u0279\u0259\u028a "
+            "\u02b2 r x \u026c ah\u02c8\u028cnd\u0279\u026ad z! n\u02c8a\u026anti"
+        )
+        expected = (
+            "k\u02c8o\u028ak\u0259\u0279o\u028a k\u02c8\u0259\u028ak\u0259\u0279\u0259\u028a "
+            "j \u0279 k l a h\u02c8\u028cnd\u0279\u026adz! n\u02c8a\u026andi"
+        )
+        persistent = worker.NarrationTokenizer.__new__(worker.NarrationTokenizer)
+        persistent.tokenizer = MagicMock()
+        persistent.tokenizer.normalize_text.return_value = "normalized"
+        persistent.backend = MagicMock()
+        persistent.backend.phonemize.return_value = [phonemes + "\u2603"]
+        persistent.vocab = set(phonemes + expected)
+        persistent.lang = "en-us"
+        self.assertEqual(persistent.phonemize("input", "en-us"), expected)
+        persistent.tokenizer.normalize_text.assert_called_once_with("input")
+        persistent.backend.phonemize.assert_called_once_with(["normalized"], strip=True)
+        persistent.lang = "en-gb"
+        self.assertEqual(persistent.phonemize("input", "en-gb"), expected[:-2] + "ti")
 
     def test_publication_and_idempotence(self):
         source = self.book()
