@@ -5,16 +5,45 @@ claim_integration() {
     [[ ! -L "$marker" ]] || fail 'DEN+ ownership marker cannot be a symlink.'
     if [[ -f "$marker" ]]; then
         [[ "$(cat "$marker")" == "$PLUS_DIR" ]] || fail 'DEN+ integration belongs to another deployment.'
-        for file in addon-hook compose-addon.yml routes-addon.json dns-addon.conf backup-excludes; do
+        for file in addon-hook compose-addon.yml routes-addon.json dns-addon.conf backup-excludes home-addon.json; do
             [[ ! -L "$CORE_DIR/private/$file" ]] || fail "DEN+ integration $file cannot be a symlink."
         done
         return 0
     fi
-    for file in addon-hook compose-addon.yml routes-addon.json dns-addon.conf backup-excludes; do
+    for file in addon-hook compose-addon.yml routes-addon.json dns-addon.conf backup-excludes home-addon.json; do
         [[ ! -e "$CORE_DIR/private/$file" && ! -L "$CORE_DIR/private/$file" ]] || fail "Existing $file needs explicit integration; DEN+ will not overwrite it."
     done
     printf '%s\n' "$PLUS_DIR" > "$marker"
 }
+
+write_homepage_integration() (
+    local candidate
+    claim_integration || return 1
+    candidate="$(mktemp)" || return 1
+    trap 'rm -f "$candidate"' EXIT
+    jq -n --arg domain "$DOMAIN" --arg ai "$AI_ENABLED" --arg rag "${RAG_ENABLED:-no}" \
+        --arg audio "$AUDIOBOOKS_ENABLED" --arg nas "${NAS_ENABLED:-no}" \
+        --arg lamp "$LAMP_ENABLED" --arg mail "$STALWART_ENABLED" --arg power "${NVIDIA_POWER_LIMIT_W:-}" '
+        "https://git.scandinavianhacking.dedyn.io/The66Monkey/DEN-plus/src/branch/main/docs/" as $docs |
+        {title:"DEN+ functions", features:[
+            {label:"AI - Open WebUI", enabled:($ai == "yes"), url:("https://ai." + $domain + "/"),
+                description:"Chat with local models."},
+            {label:"Retrieval and memory", enabled:($rag == "yes"), url:($docs + "retrieval.md"),
+                description:"Local-light retrieval, memory and optional VPN web search; guide and CLI commands."},
+            {label:"Audiobooks - Nextcloud Inbox", enabled:($audio == "yes"), url:("https://files." + $domain + "/"),
+                description:"Upload ebooks to Audiobook Inbox; listen in Jellyfin."},
+            {label:"NAS media - Jellyfin", enabled:($nas == "yes"), url:("https://media." + $domain + "/"),
+                description:"Read-only NAS library; manage mounts with den-plus nas-status."},
+            {label:"LAMP website", enabled:($lamp == "yes"), url:("https://lamp." + $domain + "/"),
+                description:"Private PHP/Apache website."},
+            {label:"Stalwart mail", enabled:($mail == "yes"), url:("https://mx." + $domain + "/"),
+                description:"Mail account and administration portal."},
+            {label:"NVIDIA power policy", enabled:($power != ""), url:($docs + "ai.md"),
+                description:"Persistent GPU power limits; guide and CLI commands."}
+        ]}' > "$candidate" || return 1
+    install -m 600 "$candidate" "$CORE_DIR/private/home-addon.json" || return 1
+    DEPLOY_DIR="$CORE_DIR" write_homepage
+)
 
 write_compose_integration() {
     local destination="$1"
@@ -107,6 +136,7 @@ write_integration() (
     fi
     install -m 600 "$PLUS_DIR/templates/addon-hook.sh" "$CORE_DIR/private/addon-hook" || return 1
     core_compose config --quiet || return 1
+    write_homepage_integration || return 1
     DEPLOY_DIR="$CORE_DIR" write_routes || return 1
     candidate="$(mktemp)" || return 1
     DEPLOY_DIR="$CORE_DIR" write_vpn_dns > "$candidate" || return 1
@@ -166,7 +196,7 @@ EOF
         systemctl disable --now den-audiobooks.timer || return 1
         systemctl stop den-audiobooks.service || return 1
     fi
-    return 0
+    write_homepage_integration
 }
 
 plus_start() {

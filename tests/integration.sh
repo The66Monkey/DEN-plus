@@ -24,6 +24,9 @@ CALLS="$TEMP/calls"
 mkdir -p "$DATA_DIR" "$PLUS_DIR/private" "$CORE_DIR/private" "$CORE_DIR/templates"
 cp -a "$ROOT/templates" "$PLUS_DIR/"
 cp "$CORE_CHECKOUT/templates/merge-routes.jq" "$CORE_DIR/templates/"
+cp "$CORE_CHECKOUT/templates/home.html" "$CORE_DIR/templates/"
+mkdir -p "$CORE_DIR/docs/images"
+cp "$CORE_CHECKOUT/docs/images/mascot.png" "$CORE_DIR/docs/images/"
 read_settings "$CORE_CHECKOUT/config/example.env"
 read_plus_settings "$ROOT/config/example.env"
 [[ "$AI_ENABLED" == no && "$AUDIOBOOKS_ENABLED" == no && "$AUDIOBOOKS_DEVICE" == auto &&
@@ -92,6 +95,11 @@ printf '{}\n' > "$CORE_DIR/private/routes-addon.json"
 if (claim_integration) >/dev/null 2>&1; then fail 'Overwrote unowned add-on integration.'; fi
 rm "$CORE_DIR/private/routes-addon.json"
 write_integration
+grep -Fq "https://ai.$DOMAIN/" "$CORE_DIR/home/index.html"
+jq -e '.title == "DEN+ functions" and any(.features[]; .label == "AI - Open WebUI" and .enabled)' \
+    "$CORE_DIR/private/home-addon.json" >/dev/null
+! grep -Fq "href=\"https://lamp.$DOMAIN/" "$CORE_DIR/home/index.html"
+grep -Fq 'Other features (not enabled)' "$CORE_DIR/home/index.html"
 jq -e '.http.routers.ai.middlewares == ["private","headers"] and .http.services.ai.loadBalancer.servers[0].url == "http://172.30.44.1:28413"' "$CORE_DIR/routes.json" >/dev/null
 grep -Fxq "host-record=ai.$DOMAIN,$LAN_IP" "$CORE_DIR/private/dnsmasq.conf"
 [[ -f "$CORE_DIR/private/addon-hook" ]]
@@ -110,6 +118,8 @@ LAMP_ENABLED=yes
 STALWART_ENABLED=yes
 write_integration
 ! jq -e '.http.routers.ai' "$CORE_DIR/routes.json" >/dev/null
+! grep -Fq "href=\"https://ai.$DOMAIN/" "$CORE_DIR/home/index.html"
+grep -Fq "href=\"https://lamp.$DOMAIN/" "$CORE_DIR/home/index.html"
 jq -e '.http.routers.lamp.rule == "Host(`lamp.home.example.net`)" and
     .http.services.lamp.loadBalancer.servers[0].url == "http://lamp:80" and
     .tcp.routers["stalwart-mail"].tls.passthrough == true and

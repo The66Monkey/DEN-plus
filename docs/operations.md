@@ -20,6 +20,13 @@ in DEN's core Compose project so Traefik can route mail TLS and the private
 website. Narration only contributes Nextcloud inbox mounts; Jellyfin remains
 core-owned.
 
+The core homepage shows a separate **DEN+ functions** section, refreshed by
+setup/integration and core start preparation. Only enabled features have links;
+a small expandable "Other features (not enabled)" list shows the rest without
+dead links. Retrieval and GPU power policy link to their guides/CLI instructions
+because they have no dedicated web interface. NAS and narration link to their
+existing Jellyfin/Nextcloud interfaces. This never enables a disabled feature.
+
 [Optional NAS media](nas.md) uses CIFS/systemd automounts and independent bounded
 retry checks. NAS outages never fail core health; no additional database/platform
 is installed.
