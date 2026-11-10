@@ -1,7 +1,7 @@
 # Validation
 
 ```bash
-# Install ShellCheck, jq, OpenSSL, Python 3 and Docker Compose first.
+# Install ShellCheck, jq, OpenSSL, Python 3, PyYAML and Docker Compose first.
 # Clone core DEN alongside this repository, or set DEN_CORE_CHECKOUT.
 bash tests/run.sh
 ```
@@ -17,6 +17,11 @@ fusion, embedding dimensions, context budgets, committed-file filtering,
 secret separation, memory-write boundaries and VPN namespace lifecycle.
 Explicit live retrieval tests are documented in [retrieval](retrieval.md).
 The workstation importer also has mocked registration/skip/failure checks.
+Continue/DEN tests cover stdio MCP negotiation, bounded arguments, explicit
+transport errors, review acceptance gating, existing RAG reuse and repeatable
+config merges that preserve unrelated settings. The explicit local model
+trace is `python3 -B tests/continue-live.py`; it is not run by the default
+suite and does not test the editor UI. See [local coding](local-coding.md).
 Narration checks cover sentence/dialogue boundaries, abbreviations and decimals,
 punctuation-preferred phoneme splits, exact silence-frame counts, source order,
 and narration-version cache invalidation.

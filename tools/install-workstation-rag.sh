@@ -17,7 +17,7 @@ install -m 600 "$ROOT/tools/rag-client.py" "$ROOT/tools/local-light-rag.py" "$DE
 CANDIDATE="$(mktemp)"
 trap 'rm -f "$CANDIDATE"' EXIT
 jq --arg host "$1" --arg namespace "$2" --arg repository "$REPOSITORY" \
-    '.prompt_character_limit=8000 | .rag.enabled=true | .rag.host=$host |
+    '.prompt_character_limit //= 8000 | .rag.enabled=true | .rag.host=$host |
      .rag.repositories[$repository]=$namespace' "$CONFIG" > "$CANDIDATE"
 install -m 600 "$CANDIDATE" "$CONFIG"
 printf '#!/usr/bin/env bash\nset -euo pipefail\nexec python3 "%s/local-light-rag.py" "$@"\n' "$DEST" > "$CANDIDATE"

@@ -108,7 +108,9 @@ Large/binary/empty files are reported and skipped. A failed run can leave mixed
 revisions, which are always returned with evidence; rerun before relying on it.
 
 The installer backs up the existing launcher/configuration, preserves the
-original worker, and adds a retrieval front end. Within mapped repositories,
+original worker and its model, transport, timeout and configured prompt/output
+limits, and adds a retrieval front end. It supplies an 8000-character worker
+prompt limit only if one is absent. Within mapped repositories,
 ordinary `local-light 'task'` calls retrieve automatically. Elsewhere use
 `--namespace den-plus` or explicitly `--no-rag`. Empty/unavailable retrieval
 fails explicitly, never silently falls back to cloud. The supplied-text
@@ -117,6 +119,28 @@ the complete evidence-plus-task prompt is bounded to roughly 3500 characters.
 Only one local-light inference should run at a time as before. No new model,
 tool permissions or cloud provider is introduced. Search/fetch and memory
 writes are explicit client operations, not tools granted to the model.
+
+### Text-only workstation worker
+
+The workstation worker can call Ollama directly with thinking disabled and
+native JSON constraints, rather than running a tool-capable Copilot session.
+This does **not** disable DEN retrieval: the launcher still retrieves committed
+excerpts and approved memories over SSH before local generation. Supply short
+current-file excerpts explicitly with `--no-rag` when indexed evidence is not
+appropriate. Keep searches, long verbatim copying and execution in the main
+agent; verify that citations concern the exact requested services or symbols.
+
+The local worker's model, instruction body, answer budget and timeout remain
+workstation-owned; DEN+ does not provision or overwrite them. Reinstalling this
+retrieval front end preserves those settings. It does not change Open WebUI,
+DEN Ollama, the workstation reverse tunnel, the retrieval database, or the
+VPN-backed search/fetch services. Open WebUI chats and knowledge remain separate
+from local-light project memory and retrieval; neither automatically synchronizes
+into the other.
+
+Continue can reuse the existing SSH retrieval client through a bounded MCP
+tool; see [the local coding setup](local-coding.md). This does not give the
+model automatic public search, indexing or memory-writing access.
 
 ## Lifecycle and backups
 

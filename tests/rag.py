@@ -3,9 +3,11 @@ import importlib.util
 import io
 import json
 from datetime import datetime, timezone
+import os
 import pathlib
 import socket
 import subprocess
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, Mock, patch
@@ -29,6 +31,55 @@ spec.loader.exec_module(client)
 
 
 class RetrievalTests(unittest.TestCase):
+    def test_workstation_installer_preserves_worker_settings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = pathlib.Path(directory)
+            worker_directory = home / ".local/lib/local-light"
+            worker_directory.mkdir(parents=True)
+            worker = worker_directory / "worker.py"
+            worker.write_text("# existing local worker\n")
+            launcher = home / ".local/bin/local-light"
+            launcher.parent.mkdir(parents=True)
+            launcher.write_text("#!/bin/sh\nexit 0\n")
+            config = home / ".config/local-light/profiles.json"
+            config.parent.mkdir(parents=True)
+            original = {
+                "default_profile": "precise",
+                "prompt_character_limit": 4000,
+                "timeout_seconds": 1800,
+                "profiles": {"precise": {
+                    "model": "local-model", "transport": "ollama",
+                    "context_tokens": 8192, "output_tokens": 512,
+                }},
+                "rag": {"enabled": False, "repositories": {"/existing": "den"}},
+            }
+            config.write_text(json.dumps(original))
+            result = subprocess.run(
+                ["bash", str(ROOT / "tools/install-workstation-rag.sh"),
+                 "den", "den-plus", str(ROOT)],
+                env={**os.environ, "HOME": str(home)},
+                capture_output=True, text=True, check=True,
+            )
+            actual = json.loads(config.read_text())
+            for key in ("default_profile", "prompt_character_limit", "timeout_seconds", "profiles"):
+                self.assertEqual(actual[key], original[key])
+            self.assertIs(actual["rag"]["enabled"], True)
+            self.assertEqual(actual["rag"]["host"], "den")
+            repository = subprocess.check_output(
+                ["git", "-C", str(ROOT), "rev-parse", "--show-toplevel"], text=True,
+            ).strip()
+            self.assertEqual(actual["rag"]["repositories"],
+                             {"/existing": "den", repository: "den-plus"})
+            self.assertEqual(worker.read_text(), "# existing local worker\n")
+            self.assertIn("local-light-rag.py", launcher.read_text())
+            for name in ("rag-client.py", "local-light-rag.py"):
+                self.assertEqual((worker_directory / name).read_bytes(),
+                                 (ROOT / "tools" / name).read_bytes())
+            backups = list(config.parent.glob("profiles.json.before-rag-*"))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(json.loads(backups[0].read_text()), original)
+            self.assertIn("Retrieval enabled", result.stdout)
+
     def test_chunks_cover_input(self):
         text = "".join(str(i % 10) for i in range(3500))
         pieces = service.chunks(text)

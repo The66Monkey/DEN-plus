@@ -15,7 +15,7 @@ jobs:
           repository: The66Monkey/DEN
           path: core-den
       - name: Install test dependencies
-        run: sudo apt-get update && sudo apt-get install -y jq openssl shellcheck ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y jq openssl shellcheck ffmpeg python3-yaml
       - name: Verify separate integration and narration queue
         env:
           DEN_CORE_CHECKOUT: ${{ github.workspace }}/core-den

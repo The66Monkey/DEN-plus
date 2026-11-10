@@ -16,6 +16,8 @@ with core DEN's exact LAN/VPN allowlist and TLS. Its container belongs to the
 For workstation coding assistance, see [retrieval and persistent memory](retrieval.md).
 This is a separate opt-in service: WebUI knowledge does not automatically become
 available to local-light, and local-light memory does not alter WebUI chats.
+For Continue's multi-step local agent and a DEN code-review helper, see the
+[repeatable local coding setup](local-coding.md).
 
 ## Storage, accounts and networking
 

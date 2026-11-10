@@ -1,0 +1,6 @@
+FROM qwen3.8-27b-ud-q4_k_m:latest
+TEMPLATE """{{ .Prompt }}"""
+RENDERER qwen3.5
+PARSER qwen3.5
+PARAMETER num_ctx 16384
+PARAMETER temperature 0.2
