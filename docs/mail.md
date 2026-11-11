@@ -61,7 +61,19 @@ client settings. The setup port remains loopback-only.
 
 The local DEN/VPN resolver points the mail hostnames at the DEN LAN address.
 This does not publish public DNS records or forward router ports. Publish only
-the DNS records and protocols that are reachable in the deployment. Verify
-inbound and outbound delivery, authenticated submission, TLS, and rejection
+the DNS records and protocols that are reachable in the deployment.
+
+After setup, optionally open **Management > Emails > Delivery tests** in
+Stalwart, enter a private external recipient address, and run a delivery trace.
+The test contacts the recipient server but sends no message. Review DNS,
+DNSSEC, TLS and recipient errors; success does not prove DNSSEC validation for
+every domain or actual message delivery.
+
+For DNSSEC errors, check **Settings > Network > DNS > DNS Resolver** in
+Stalwart. Its configured resolver must be reachable from Stalwart, pass DNSSEC
+records, and support TCP or TLS. Correct the resolver settings, reload them,
+and repeat the trace. Do not disable DNSSEC to bypass the error.
+
+Verify inbound and outbound delivery, authenticated submission, TLS, and rejection
 of unauthenticated relay; a running container alone does not establish mail
 deliverability.
