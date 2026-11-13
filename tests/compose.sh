@@ -11,10 +11,12 @@ TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
 PLUS_DIR="$TEMP/plus"
 CORE_DIR="$TEMP/core"
-mkdir -p "$PLUS_DIR/private" "$CORE_DIR"
+DATA_DIR="$TEMP/data"
+mkdir -p "$PLUS_DIR/private" "$CORE_DIR" "$DATA_DIR"
 cp -a "$ROOT/templates" "$PLUS_DIR/"
 cp "$ROOT/config/example.env" "$PLUS_DIR/.env"
 printf 'DOMAIN=home.example.net\nEMAIL=admin@example.net\n' > "$CORE_DIR/.env"
+export DOMAIN=home.example.net
 printf 'WEBUI_SECRET_KEY=test-only\nWEBUI_ADMIN_EMAIL=admin@example.net\nWEBUI_ADMIN_PASSWORD=test-only\n' > "$PLUS_DIR/private/ai-webui.env"
 plus_compose config --format json > "$TEMP/local.json"
 jq -e '.name == "den-plus" and (.services | keys == ["openwebui"]) and
@@ -30,8 +32,10 @@ plus_compose config --format json > "$TEMP/remote.json"
 jq -e '.services.openwebui.environment.OLLAMA_BASE_URLS == "http://127.0.0.1:11435;http://127.0.0.1:11434"' "$TEMP/remote.json" >/dev/null
 read_plus_settings "$PLUS_DIR/.env"
 LAMP_ENABLED=yes
-STALWART_ENABLED=yes
+INBUXA_ENABLED=yes
 NAS_ENABLED=yes
+chown() { :; }
+inbuxa_prepare
 write_compose_integration "$TEMP/addon.yml"
 cat > "$TEMP/base.yml" <<'EOF'
 name: den
@@ -55,14 +59,21 @@ EOF
 docker compose --project-name den --env-file "$PLUS_DIR/.env" \
     -f "$TEMP/base.yml" -f "$TEMP/addon.yml" config --format json > "$TEMP/services.json"
 jq -e '.services.lamp.image == "php:8.3-apache" and
-    .services["stalwart-mail"].image == "stalwartlabs/stalwart:v1" and
-    (.services["stalwart-mail"].ports | any(.[]; if type == "string" then contains(":25:25") else .target == 25 and .published == "25" end)) and
-    (.services["stalwart-mail"].ports | any(.[]; if type == "string" then contains(":465:465") else .target == 465 and .published == "465" end)) and
-    (.services["stalwart-mail"].ports | any(.[]; if type == "string" then contains(":993:993") else .target == 993 and .published == "993" end)) and
-    (.services["stalwart-mail"].ports | any(.[]; if type == "string" then contains("127.0.0.1:18082:8080") else .target == 8080 and .published == "18082" and .host_ip == "127.0.0.1" end))' "$TEMP/services.json" >/dev/null
+    .services["inbuxa-mail"].image == "registry.coffeylabs.org/inbuxa/inbuxa-server:latest" and
+    .services["inbuxa-admin"].image == "registry.coffeylabs.org/inbuxa/inbuxa-admin:latest" and
+    .services["inbuxa-webmail"].image == "registry.coffeylabs.org/inbuxa/inbuxa-webmail:latest" and
+    (.services["inbuxa-mail"].ports | any(.[]; if type == "string" then contains(":25:25") else .target == 25 and .published == "25" end)) and
+    (.services["inbuxa-mail"].ports | any(.[]; if type == "string" then contains(":465:465") else .target == 465 and .published == "465" end)) and
+    (.services["inbuxa-mail"].ports | any(.[]; if type == "string" then contains(":993:993") else .target == 993 and .published == "993" end)) and
+    (.services["inbuxa-mail"].ports | any(.[]; if type == "string" then contains("127.0.0.1:18082:8080") else .target == 8080 and .published == "18082" and .host_ip == "127.0.0.1" end)) and
+    .services["inbuxa-mail"].environment.INBUXA_ADMIN_URL == "https://admin.home.example.net" and
+    .services["inbuxa-mail"].environment.INBUXA_WEBMAIL_URL == "https://webmail.home.example.net" and
+    .services["inbuxa-webmail"].environment.PUBLIC_URL == "https://webmail.home.example.net" and
+    .services["inbuxa-webmail"].environment.MAIL_SERVER_URL == "https://mx.home.example.net" and
+    .services["inbuxa-admin"].environment.API_BASE_URL == "https://mx.home.example.net"' "$TEMP/services.json" >/dev/null
 jq -e '.services.traefik.networks.home.ipv4_address == "172.30.44.2" and
     .services.traefik.networks["den-plus-mail-proxy"].ipv4_address == "172.31.254.2" and
-    .services["stalwart-mail"].networks["den-plus-mail-proxy"].aliases == ["stalwart-mail-proxy"] and
+    .services["inbuxa-mail"].networks["den-plus-mail-proxy"].aliases == ["inbuxa-mail-proxy"] and
     .networks["den-plus-mail-proxy"].internal == true' "$TEMP/services.json" >/dev/null
 jq -e '.services.jellyfin.volumes[0].source == "/mnt/den-nas" and
     .services.jellyfin.volumes[0].target == "/nas" and

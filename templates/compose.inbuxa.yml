@@ -1,0 +1,49 @@
+services:
+  traefik:
+    networks: !override
+      home:
+        ipv4_address: 172.30.44.2
+      den-plus-mail-proxy:
+        ipv4_address: 172.31.254.2
+  inbuxa-mail:
+    image: registry.coffeylabs.org/inbuxa/inbuxa-server:latest
+    restart: unless-stopped
+    env_file:
+      - "@INBUXA_ENV_FILE@"
+    environment:
+      INBUXA_ADMIN_URL: https://admin.@DOMAIN@
+      INBUXA_WEBMAIL_URL: https://webmail.@DOMAIN@
+      INBUXA_HTTP_TRUSTED_PROXIES: 172.31.254.2
+    ports:
+      - "@SMTP_BIND_ADDRESS@:@SMTP_PORT@:25"
+      - "@MAILBOX_BIND_ADDRESS@:@MAILBOX_SUBMISSION_PORT@:465"
+      - "@MAILBOX_BIND_ADDRESS@:@MAILBOX_IMAPS_PORT@:993"
+      - "127.0.0.1:@INBUXA_SETUP_PORT@:8080"
+    volumes:
+      - "@INBUXA_CONFIG_DIR@:/etc/inbuxa:z"
+      - "@INBUXA_DATA_DIR@:/var/lib/inbuxa:z"
+    networks:
+      home: {}
+      den-plus-mail-proxy:
+        ipv4_address: 172.31.254.3
+        aliases:
+          - inbuxa-mail-proxy
+  inbuxa-admin:
+    image: registry.coffeylabs.org/inbuxa/inbuxa-admin:latest
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: https://mx.@DOMAIN@
+    networks:
+      - home
+  inbuxa-webmail:
+    image: registry.coffeylabs.org/inbuxa/inbuxa-webmail:latest
+    restart: unless-stopped
+    env_file:
+      - "@INBUXA_ENV_FILE@"
+    environment:
+      MAIL_SERVER_URL: https://mx.@DOMAIN@
+      PUBLIC_URL: https://webmail.@DOMAIN@
+      ADMIN_URL: https://admin.@DOMAIN@
+      APP_NAME: inbuxa
+    networks:
+      - home

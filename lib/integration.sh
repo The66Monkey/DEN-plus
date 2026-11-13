@@ -23,7 +23,7 @@ write_homepage_integration() (
     trap 'rm -f "$candidate"' EXIT
     jq -n --arg domain "$DOMAIN" --arg ai "$AI_ENABLED" --arg rag "${RAG_ENABLED:-no}" \
         --arg audio "$AUDIOBOOKS_ENABLED" --arg nas "${NAS_ENABLED:-no}" \
-        --arg lamp "$LAMP_ENABLED" --arg mail "$STALWART_ENABLED" --arg power "${NVIDIA_POWER_LIMIT_W:-}" '
+        --arg lamp "$LAMP_ENABLED" --arg mail "$INBUXA_ENABLED" --arg power "${NVIDIA_POWER_LIMIT_W:-}" '
         "https://git.scandinavianhacking.dedyn.io/The66Monkey/DEN-plus/src/branch/main/docs/" as $docs |
         {title:"DEN+ functions", features:[
             {label:"AI - Open WebUI", enabled:($ai == "yes"), url:("https://ai." + $domain + "/"),
@@ -36,8 +36,8 @@ write_homepage_integration() (
                 description:"Read-only NAS library; manage mounts with den-plus nas-status."},
             {label:"LAMP website", enabled:($lamp == "yes"), url:("https://lamp." + $domain + "/"),
                 description:"Private PHP/Apache website."},
-            {label:"Stalwart mail", enabled:($mail == "yes"), url:("https://mx." + $domain + "/"),
-                description:"Mail account and administration portal."},
+            {label:"Inbuxa mail", enabled:($mail == "yes"), url:("https://webmail." + $domain + "/"),
+                description:("Mail, calendar, contacts and files; administration: https://admin." + $domain + "/")},
             {label:"NVIDIA power policy", enabled:($power != ""), url:($docs + "ai.md"),
                 description:"Persistent GPU power limits; guide and CLI commands."}
         ]}' > "$candidate" || return 1
@@ -47,7 +47,7 @@ write_homepage_integration() (
 
 write_compose_integration() {
     local destination="$1"
-    if [[ "$AUDIOBOOKS_ENABLED" != yes && "$LAMP_ENABLED" != yes && "$STALWART_ENABLED" != yes &&
+    if [[ "$AUDIOBOOKS_ENABLED" != yes && "$LAMP_ENABLED" != yes && "$INBUXA_ENABLED" != yes &&
         "${RAG_WEB_ENABLED:-no}" != yes && "${NAS_ENABLED:-no}" != yes ]]; then
         printf 'services: {}\n' > "$destination"
         return
@@ -66,16 +66,19 @@ write_compose_integration() {
         if [[ "${NAS_ENABLED:-no}" == yes ]]; then
             tail -n +2 "$PLUS_DIR/templates/compose.nas.yml" || return 1
         fi
-        if [[ "$STALWART_ENABLED" == yes ]]; then
-            tail -n +2 "$PLUS_DIR/templates/compose.stalwart.yml" |
+        if [[ "$INBUXA_ENABLED" == yes ]]; then
+            tail -n +2 "$PLUS_DIR/templates/compose.inbuxa.yml" |
                 sed -e "s/@SMTP_BIND_ADDRESS@/$SMTP_BIND_ADDRESS/g" \
                     -e "s/@SMTP_PORT@/$SMTP_PORT/g" \
                     -e "s/@MAILBOX_BIND_ADDRESS@/$MAILBOX_BIND_ADDRESS/g" \
                     -e "s/@MAILBOX_SUBMISSION_PORT@/$MAILBOX_SUBMISSION_PORT/g" \
                     -e "s/@MAILBOX_IMAPS_PORT@/$MAILBOX_IMAPS_PORT/g" \
-                    -e "s/@STALWART_SETUP_PORT@/$STALWART_SETUP_PORT/g" || return 1
+                    -e "s/@INBUXA_SETUP_PORT@/$INBUXA_SETUP_PORT/g" \
+                    -e "s|@INBUXA_ENV_FILE@|$PLUS_DIR/private/inbuxa.env|g" \
+                    -e "s|@INBUXA_CONFIG_DIR@|$DATA_DIR/mail/inbuxa/config|g" \
+                    -e "s|@INBUXA_DATA_DIR@|$DATA_DIR/mail/inbuxa/data|g" || return 1
             printf '\nnetworks:\n'
-            cat "$PLUS_DIR/templates/network.stalwart.yml" || return 1
+            cat "$PLUS_DIR/templates/network.inbuxa.yml" || return 1
         fi
     } > "$destination"
 }
@@ -84,6 +87,7 @@ write_integration() (
     local candidate='' compose_candidate='' hostname
     trap '[[ -z "$candidate" ]] || rm -f "$candidate"; [[ -z "$compose_candidate" ]] || rm -f "$compose_candidate"' EXIT
     claim_integration || return 1
+    inbuxa_prepare || return 1
     candidate="$(mktemp)" || return 1
     compose_candidate="$(mktemp)" || return 1
     write_compose_integration "$compose_candidate" || return 1
@@ -93,7 +97,7 @@ write_integration() (
     else
         : > "$CORE_DIR/private/backup-excludes"
     fi
-    jq -n --arg ai "$AI_ENABLED" --arg lamp "$LAMP_ENABLED" --arg stalwart "$STALWART_ENABLED" --arg domain "$DOMAIN" '
+    jq -n --arg ai "$AI_ENABLED" --arg lamp "$LAMP_ENABLED" --arg inbuxa "$INBUXA_ENABLED" --arg domain "$DOMAIN" '
         {
             http: (
                 {
@@ -101,23 +105,33 @@ write_integration() (
                         (if $ai == "yes" then {ai: {rule: ("Host(`ai." + $domain + "`)"), entryPoints: ["websecure"],
                             service: "ai", middlewares: ["private","headers"], tls: {certResolver:"home"}}} else {} end) +
                         (if $lamp == "yes" then {lamp: {rule: ("Host(`lamp." + $domain + "`)"), entryPoints: ["websecure"],
-                            service: "lamp", middlewares: ["private","headers"], tls: {certResolver:"home"}}} else {} end)
+                            service: "lamp", middlewares: ["private","headers"], tls: {certResolver:"home"}}} else {} end) +
+                        (if $inbuxa == "yes" then {
+                            "inbuxa-admin": {rule: ("Host(`admin." + $domain + "`)"), entryPoints: ["websecure"],
+                                service: "inbuxa-admin", middlewares: ["private","headers"], tls: {certResolver:"home"}},
+                            "inbuxa-webmail": {rule: ("Host(`webmail." + $domain + "`)"), entryPoints: ["websecure"],
+                                service: "inbuxa-webmail", middlewares: ["headers"], tls: {certResolver:"home"}}
+                        } else {} end)
                     ),
                     services: (
                         (if $ai == "yes" then {ai: {loadBalancer: {servers:[{url:"http://172.30.44.1:28413"}]}}} else {} end) +
-                        (if $lamp == "yes" then {lamp: {loadBalancer: {servers:[{url:"http://lamp:80"}]}}} else {} end)
+                        (if $lamp == "yes" then {lamp: {loadBalancer: {servers:[{url:"http://lamp:80"}]}}} else {} end) +
+                        (if $inbuxa == "yes" then {
+                            "inbuxa-admin": {loadBalancer: {servers:[{url:"http://inbuxa-admin:8080"}]}},
+                            "inbuxa-webmail": {loadBalancer: {servers:[{url:"http://inbuxa-webmail:8080"}]}}
+                        } else {} end)
                     )
                 }
             ),
-            tcp: (if $stalwart == "yes" then {
-                routers: {"stalwart-mail": {
+            tcp: (if $inbuxa == "yes" then {
+                routers: {"inbuxa-mail": {
                     rule: ("HostSNI(`mx." + $domain + "`) || HostSNI(`autoconfig." + $domain +
                         "`) || HostSNI(`autodiscover." + $domain + "`) || HostSNI(`mta-sts." +
                         $domain + "`) || HostSNI(`ua-auto-config." + $domain + "`)"),
-                    entryPoints: ["websecure"], service: "stalwart-mail", tls: {passthrough:true}}},
-                services: {"stalwart-mail": {loadBalancer: {
-                    servers: [{address:"stalwart-mail-proxy:8443"}], serversTransport:"stalwart-proxy"}}},
-                serversTransports: {"stalwart-proxy": {proxyProtocol: {version:2}}}
+                    entryPoints: ["websecure"], service: "inbuxa-mail", tls: {passthrough:true}}},
+                services: {"inbuxa-mail": {loadBalancer: {
+                    servers: [{address:"inbuxa-mail-proxy:8443"}], serversTransport:"inbuxa-proxy"}}},
+                serversTransports: {"inbuxa-proxy": {proxyProtocol: {version:2}}}
             } else {} end)
         }' > "$candidate" || return 1
     install -m 600 "$candidate" "$CORE_DIR/private/routes-addon.json" || return 1
@@ -126,8 +140,8 @@ write_integration() (
     if [[ "$LAMP_ENABLED" == yes ]]; then
         printf 'host-record=lamp.%s,%s\n' "$DOMAIN" "$LAN_IP" >> "$CORE_DIR/private/dns-addon.conf" || return 1
     fi
-    if [[ "$STALWART_ENABLED" == yes ]]; then
-        for hostname in mx autoconfig autodiscover mta-sts ua-auto-config; do
+    if [[ "$INBUXA_ENABLED" == yes ]]; then
+        for hostname in mx autoconfig autodiscover mta-sts ua-auto-config admin webmail; do
             printf 'host-record=%s.%s,%s\n' "$hostname" "$DOMAIN" "$LAN_IP" >> "$CORE_DIR/private/dns-addon.conf" || return 1
         done
     fi
@@ -166,15 +180,6 @@ EOF
             chmod 644 "$DATA_DIR/lamp/www/index.html" || return 1
         fi
     fi
-    if [[ "$STALWART_ENABLED" == yes ]]; then
-        local directory
-        for directory in "$DATA_DIR/mail/stalwart/config" "$DATA_DIR/mail/stalwart/data"; do
-            [[ ! -L "$DATA_DIR" && ! -L "$DATA_DIR/mail" && ! -L "$DATA_DIR/mail/stalwart" && ! -L "$directory" ]] ||
-                fail 'Stalwart storage paths cannot be symlinks.'
-            install -d -m 750 "$directory" || return 1
-            chmod 750 "$directory" && chown 2000:2000 "$directory" || return 1
-        done
-    fi
     if [[ "$AI_ENABLED" == yes ]]; then
         ai_prepare || return 1
         if [[ ! -f /etc/systemd/system/den-ai-ollama.service || ! -f /opt/den-ai/ollama-0.40.13/.verified ]]; then
@@ -197,6 +202,42 @@ EOF
         systemctl stop den-audiobooks.service || return 1
     fi
     write_homepage_integration
+}
+
+inbuxa_prepare() {
+    [[ "${INBUXA_ENABLED:-no}" == yes ]] || return 0
+    local secrets="$PLUS_DIR/private/inbuxa.env" candidate app_secret oauth_secret saved_webmail_secret saved_oauth_secret
+    install -d -m 700 "$PLUS_DIR/private" || return 1
+    [[ ! -L "$secrets" ]] || fail 'Inbuxa secret file cannot be a symlink.'
+    if [[ ! -e "$secrets" ]]; then
+        app_secret="$(openssl rand -hex 32)" || return 1
+        oauth_secret="$(openssl rand -hex 32)" || return 1
+        candidate="$(mktemp "$PLUS_DIR/private/inbuxa.env.XXXXXX")" || return 1
+        (
+            umask 077
+            printf 'APP_SECRET=%s\nINBUXA_WEBMAIL_CLIENT_SECRET=%s\nOAUTH_CLIENT_SECRET=%s\n' \
+                "$app_secret" "$oauth_secret" "$oauth_secret" > "$candidate"
+        ) || { rm -f "$candidate"; return 1; }
+        install -m 600 "$candidate" "$secrets" || { rm -f "$candidate"; return 1; }
+        rm -f "$candidate"
+    fi
+    [[ -f "$secrets" ]] || fail 'Inbuxa secret path must be a regular file.'
+    saved_webmail_secret="$(sed -n 's/^INBUXA_WEBMAIL_CLIENT_SECRET=//p' "$secrets")"
+    saved_oauth_secret="$(sed -n 's/^OAUTH_CLIENT_SECRET=//p' "$secrets")"
+    [[ "$(wc -l < "$secrets")" == 3 ]] &&
+        grep -Eq '^APP_SECRET=[a-f0-9]{64}$' "$secrets" &&
+        grep -Eq '^INBUXA_WEBMAIL_CLIENT_SECRET=[a-f0-9]{64}$' "$secrets" &&
+        grep -Eq '^OAUTH_CLIENT_SECRET=[a-f0-9]{64}$' "$secrets" &&
+        [[ "$saved_webmail_secret" == "$saved_oauth_secret" ]] ||
+        fail 'Inbuxa secret file is incomplete; restore it from backup.'
+    chmod 600 "$secrets" || return 1
+    local directory
+    for directory in "$DATA_DIR/mail/inbuxa/config" "$DATA_DIR/mail/inbuxa/data"; do
+        [[ ! -L "$DATA_DIR" && ! -L "$DATA_DIR/mail" && ! -L "$DATA_DIR/mail/inbuxa" && ! -L "$directory" ]] ||
+            fail 'Inbuxa storage paths cannot be symlinks.'
+        install -d -m 750 "$directory" || return 1
+        chmod 750 "$directory" && chown 2000:2000 "$directory" || return 1
+    done
 }
 
 plus_start() {

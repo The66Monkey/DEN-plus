@@ -11,7 +11,7 @@ This repository owns optional services and workflows:
   with CPU embeddings and VPN-isolated web search/fetch.
 - Offline **Kokoro ebook narration**: Nextcloud Audiobook Inbox -> MP3 tracks ->
   Jellyfin Books library.
-- **Stalwart mail** with SMTP, IMAPS, submission and administration.
+- **Inbuxa mail** with SMTP, IMAPS, submission, webmail and administration.
 - A private **PHP/Apache LAMP website** behind DEN's HTTPS edge.
 - Optional persistent NVIDIA board power limits.
 - Optional read-only **SMB NAS media**, with systemd automount and independent
@@ -47,7 +47,7 @@ fork or duplicate DEN's base application stack.
 - [Local retrieval, persistent memory and VPN web search](docs/retrieval.md)
 - [Offline audiobooks and narrator previews](docs/audiobooks.md)
 - [Optional NAS media management](docs/nas.md)
-- [Stalwart mail](docs/mail.md)
+- [Inbuxa mail](docs/mail.md)
 - [Private LAMP site](docs/lamp.md)
 - [Backup, recovery and separate updates](docs/operations.md)
 - [Validation and test limits](docs/testing.md)

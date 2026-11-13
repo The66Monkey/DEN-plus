@@ -30,24 +30,24 @@ cp "$CORE_CHECKOUT/docs/images/mascot.png" "$CORE_DIR/docs/images/"
 read_settings "$CORE_CHECKOUT/config/example.env"
 read_plus_settings "$ROOT/config/example.env"
 [[ "$AI_ENABLED" == no && "$AUDIOBOOKS_ENABLED" == no && "$AUDIOBOOKS_DEVICE" == auto &&
-    "$LAMP_ENABLED" == yes && "$STALWART_ENABLED" == yes ]]
+    "$LAMP_ENABLED" == yes && "$INBUXA_ENABLED" == yes ]]
 printf '\n' > "$TEMP/empty-settings"
 read_plus_settings "$TEMP/empty-settings"
-[[ "$LAMP_ENABLED" == yes && "$STALWART_ENABLED" == yes ]]
-printf 'LAMP_ENABLED=no\nSTALWART_ENABLED=no\n' > "$TEMP/disabled-settings"
+[[ "$LAMP_ENABLED" == yes && "$INBUXA_ENABLED" == yes ]]
+printf 'LAMP_ENABLED=no\nINBUXA_ENABLED=no\n' > "$TEMP/disabled-settings"
 read_plus_settings "$TEMP/disabled-settings"
-[[ "$LAMP_ENABLED" == no && "$STALWART_ENABLED" == no ]]
+[[ "$LAMP_ENABLED" == no && "$INBUXA_ENABLED" == no ]]
 read_plus_settings "$ROOT/config/example.env"
 LAMP_ENABLED=no
-STALWART_ENABLED=no
+INBUXA_ENABLED=no
 for invalid in 'AI_ENABLED=maybe' 'AI_MODEL=bad model' 'DOMAIN=example.net' \
     'RAG_ENABLED=maybe' 'RAG_WEB_ENABLED=yes' 'NAS_ENABLED=maybe' 'NAS_ENABLED=yes' \
     'NAS_SERVER=8.8.8.8' 'NAS_SERVER=192.168.50.999' 'NAS_SHARE=../media' \
     'NAS_SHARE=media,guest' 'NAS_UID=012' 'NAS_GID=-1' \
     'AI_REMOTE_OLLAMA_URL=http://192.168.1.2:11434' 'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:65536' \
     'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:11435' 'AUDIOBOOKS_DEVICE=gpu' \
-    'LAMP_ENABLED=maybe' 'STALWART_ENABLED=maybe' 'SMTP_BIND_ADDRESS=999.0.0.1' \
-    'SMTP_PORT=65536' 'STALWART_SETUP_PORT=25' \
+    'LAMP_ENABLED=maybe' 'INBUXA_ENABLED=maybe' 'SMTP_BIND_ADDRESS=999.0.0.1' \
+    'SMTP_PORT=65536' 'INBUXA_SETUP_PORT=25' \
     'NVIDIA_POWER_LIMIT_W=5' 'NVIDIA_GPU_ID=invalid'; do
     printf '%s\n' "$invalid" > "$TEMP/settings"
     if (read_plus_settings "$TEMP/settings") >"$TEMP/error" 2>&1; then fail "Accepted invalid setting: $invalid"; fi
@@ -57,7 +57,7 @@ printf 'AI_ENABLED=no\nAI_ENABLED=yes\n' > "$TEMP/settings"
 if (read_plus_settings "$TEMP/settings") >/dev/null 2>&1; then fail 'Accepted duplicate setting.'; fi
 read_plus_settings "$ROOT/config/example.env"
 LAMP_ENABLED=no
-STALWART_ENABLED=no
+INBUXA_ENABLED=no
 AI_ENABLED=yes
 ai_prepare
 cp "$PLUS_DIR/private/ai-webui.env" "$TEMP/secret"
@@ -91,6 +91,7 @@ grep -Fxq "core:$CORE_DIR:config --quiet" "$CALLS"
 [[ "$DEPLOY_DIR" == "$PLUS_DIR" ]]
 dnsmasq() { printf 'dns:%s\n' "$*" >> "$CALLS"; return "${FAIL_DNS:-0}"; }
 systemctl() { printf 'systemctl:%s\n' "$*" >> "$CALLS"; return 0; }
+chown() { printf 'chown:%s\n' "$*" >> "$CALLS"; return 0; }
 printf '{}\n' > "$CORE_DIR/private/routes-addon.json"
 if (claim_integration) >/dev/null 2>&1; then fail 'Overwrote unowned add-on integration.'; fi
 rm "$CORE_DIR/private/routes-addon.json"
@@ -115,27 +116,32 @@ if FAIL_DNS=1 write_integration >/dev/null 2>&1; then fail 'DNS validation failu
 AI_ENABLED=no
 AUDIOBOOKS_ENABLED=yes
 LAMP_ENABLED=yes
-STALWART_ENABLED=yes
+INBUXA_ENABLED=yes
 write_integration
 ! jq -e '.http.routers.ai' "$CORE_DIR/routes.json" >/dev/null
 ! grep -Fq "href=\"https://ai.$DOMAIN/" "$CORE_DIR/home/index.html"
 grep -Fq "href=\"https://lamp.$DOMAIN/" "$CORE_DIR/home/index.html"
 jq -e '.http.routers.lamp.rule == "Host(`lamp.home.example.net`)" and
     .http.services.lamp.loadBalancer.servers[0].url == "http://lamp:80" and
-    .tcp.routers["stalwart-mail"].tls.passthrough == true and
-    (.tcp.routers["stalwart-mail"].rule | contains("HostSNI(`mx.home.example.net`)"))' "$CORE_DIR/routes.json" >/dev/null
+    .http.routers["inbuxa-admin"].middlewares == ["private","headers"] and
+    .http.services["inbuxa-admin"].loadBalancer.servers[0].url == "http://inbuxa-admin:8080" and
+    .http.services["inbuxa-webmail"].loadBalancer.servers[0].url == "http://inbuxa-webmail:8080" and
+    .tcp.routers["inbuxa-mail"].tls.passthrough == true and
+    (.tcp.routers["inbuxa-mail"].rule | contains("HostSNI(`mx.home.example.net`)"))' "$CORE_DIR/routes.json" >/dev/null
 grep -Fq 'image: php:8.3-apache' "$CORE_DIR/private/compose-addon.yml"
-grep -Fq 'image: stalwartlabs/stalwart:v1' "$CORE_DIR/private/compose-addon.yml"
+grep -Fq 'image: registry.coffeylabs.org/inbuxa/inbuxa-server:latest' "$CORE_DIR/private/compose-addon.yml"
 grep -Fq 'name: den-plus-mail-proxy' "$CORE_DIR/private/compose-addon.yml"
+grep -Fq 'INBUXA_WEBMAIL_CLIENT_SECRET=' "$PLUS_DIR/private/inbuxa.env"
+grep -Fq 'APP_SECRET=' "$PLUS_DIR/private/inbuxa.env"
 grep -Fxq "host-record=lamp.$DOMAIN,$LAN_IP" "$CORE_DIR/private/dnsmasq.conf"
 grep -Fxq "host-record=mx.$DOMAIN,$LAN_IP" "$CORE_DIR/private/dnsmasq.conf"
 grep -Fxq "host-record=autoconfig.$DOMAIN,$LAN_IP" "$CORE_DIR/private/dnsmasq.conf"
-jq -e '.tcp.services["stalwart-mail"].loadBalancer.servers[0].address == "stalwart-mail-proxy:8443" and
-    .tcp.serversTransports["stalwart-proxy"].proxyProtocol.version == 2' "$CORE_DIR/private/routes-addon.json" >/dev/null
+jq -e '.tcp.services["inbuxa-mail"].loadBalancer.servers[0].address == "inbuxa-mail-proxy:8443" and
+    .tcp.serversTransports["inbuxa-proxy"].proxyProtocol.version == 2' "$CORE_DIR/private/routes-addon.json" >/dev/null
 grep -Fq /mnt/audiobook-inbox "$CORE_DIR/private/compose-addon.yml"
 grep -Fxq "$DATA_DIR/media/.audiobooks-work" "$CORE_DIR/private/backup-excludes"
 LAMP_ENABLED=no
-STALWART_ENABLED=no
+INBUXA_ENABLED=no
 
 MODE=number
 core_compose() {

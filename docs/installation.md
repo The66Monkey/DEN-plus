@@ -26,21 +26,22 @@ AUDIOBOOKS_VOICE=af_heart
 AUDIOBOOKS_LANG=en-us
 AUDIOBOOKS_DEVICE=auto
 LAMP_ENABLED=yes
-STALWART_ENABLED=yes
+INBUXA_ENABLED=yes
 SMTP_BIND_ADDRESS=0.0.0.0
 SMTP_PORT=25
 MAILBOX_BIND_ADDRESS=0.0.0.0
 MAILBOX_SUBMISSION_PORT=465
 MAILBOX_IMAPS_PORT=993
-STALWART_SETUP_PORT=18082
+INBUXA_SETUP_PORT=18082
 NVIDIA_POWER_LIMIT_W=
 NVIDIA_GPU_ID=0
 ```
 
-LAMP and Stalwart are enabled by default. Set either setting to `no` to disable
-that service. Stalwart's first-run setup listener is always bound to loopback; the configured
-`STALWART_SETUP_PORT` is its host-side tunnel port. SMTP and mailbox ports bind
-to the configured IPv4 addresses. Read the [LAMP](lamp.md) and [mail](mail.md)
+LAMP and Inbuxa are enabled by default. Set either setting to `no` to disable
+that service. Inbuxa's first-run setup listener is always bound to loopback;
+the configured `INBUXA_SETUP_PORT` is its host-side tunnel port. SMTP and
+mailbox ports bind to the configured IPv4 addresses. Read the [LAMP](lamp.md)
+and [mail](mail.md)
 guides before enabling them.
 
 Run `sudo bash install.sh /path/to/den-plus.env`. The settings/deployment land
