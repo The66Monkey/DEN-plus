@@ -28,6 +28,53 @@ paths are retained deliberately for migration compatibility.
 Native Ollama's generated runtime environment is also installed under
 `/etc/den-plus` for systemd; the private deployment copy remains in backups.
 
+### Secondary-disk models and caches
+
+On core DEN releases supporting `SECONDARY_CACHE_ENABLED=yes`, fresh
+installations with `MEDIA_MOUNT` create persistent bind mounts for:
+
+| Application path | Secondary-disk path |
+| --- | --- |
+| `/srv/den/ai/ollama/models` | `MEDIA_MOUNT/den/ai/ollama/models` |
+| `/srv/den/ai/webui/cache` | `MEDIA_MOUNT/den/ai/webui/cache` |
+| `/srv/den/ai/rag/embedding` | `MEDIA_MOUNT/den/ai/rag/embedding` |
+
+The applications keep their original paths. WebUI accounts, chat history and
+uploads outside its cache, and the RAG PostgreSQL database at
+`/srv/den/ai/rag/database`, remain on the primary disk. AI models/caches remain
+included in DEN snapshots; Jellyfin/Immich caches are excluded.
+
+Existing deployments without the setting retain their placement. Changing the
+setting or running `den-plus ai-setup` alone does not migrate data.
+For a migration, stop `den-ai-ollama.service` and the `openwebui`/`rag` containers,
+copy and checksum-verify these directories while preserving Linux ownership,
+permissions, hard links, ACLs and SELinux labels, then install and activate
+matching bind-mount units. Recreate or restart the affected containers only
+after mounting; WebUI's parent directory is a container bind mount.
+
+Native Ollama must require `/srv/den/ai/ollama/models` through its systemd
+storage drop-in. Activate mounts before attaching dependencies to running
+services. Do not replace databases, credentials or application paths.
+Verify mounts, existing accounts/history and model availability before deleting
+the old primary-disk copies:
+
+```bash
+findmnt /srv/den/ai/ollama/models
+findmnt /srv/den/ai/webui/cache
+findmnt /srv/den/ai/rag/embedding
+df -h /srv/den /srv/den/ai/ollama/models
+sudo den-plus ai-status
+sudo den-plus check
+sudo den check
+```
+
+For recovery, preserve the mount units and native Ollama's storage drop-in.
+Keep the matching secondary-disk directories absent or empty before promoting
+a verified restore. Restore the saved storage setting along with the deployment;
+do not start Ollama or the containers before their mounts are available.
+
+### Accounts and networking
+
 The initial WebUI administrator uses core DEN's `EMAIL` and a random password
 in `/srv/den/plus/deployment/private/ai-webui.env`. Retrieve it privately,
 sign in and change the password. Generated credentials initialize only a new

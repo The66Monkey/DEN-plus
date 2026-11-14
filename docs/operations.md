@@ -33,6 +33,9 @@ is installed.
 
 ## Backups
 
+See [secondary-disk model/cache storage](ai.md#secondary-disk-models-and-caches)
+for placement, mount dependencies and migration/recovery requirements.
+
 Use `sudo den backup`. Its `before-backup` hook records the currently running
 WebUI, native Ollama, narration timer/worker and optional NAS probe timer before stopping them; `after-backup`
 restores that exact state even after snapshot failure. DEN then stops its core
