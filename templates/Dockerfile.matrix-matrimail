@@ -1,0 +1,17 @@
+FROM golang:1.25-bookworm@sha256:3b4a11519ad929d1e1d261a12cff056f0c85b735253d7d861346b9c6f8b36437 AS builder
+RUN apt-get update && apt-get install -y --no-install-recommends libolm-dev patch \
+    && rm -rf /var/lib/apt/lists/*
+ADD --checksum=sha256:cad41bccdaf3d12c1a8bd05a94dbec245a9ed181890cde16e060a69d009916fb \
+    https://codeload.github.com/Leicas/matrimail/tar.gz/4684f5e22cccbcbd1dad4695ef7b0d4922a33ba4 /tmp/source.tar.gz
+WORKDIR /build
+RUN tar -xzf /tmp/source.tar.gz --strip-components=1
+COPY matrimail-quick-login.patch /tmp/matrimail-quick-login.patch
+COPY matrimail-quick-login_test.go /build/pkg/connector/quick_login_test.go
+RUN patch -p1 < /tmp/matrimail-quick-login.patch \
+    && CGO_ENABLED=1 go test ./pkg/connector -run '^TestQuickLoginArgs$' \
+    && CGO_ENABLED=1 go build -o /build/matrimail ./cmd/matrimail
+
+FROM busybox:1.37.0-musl@sha256:f6a95d611e0a8780fabdb2aec43e31275b2720dfefa3e41b16835bfc42454478 AS probe
+FROM ghcr.io/leicas/matrimail@sha256:a338d37dc49e3cc1efd55d83f17372d260220b731aa1b31c7f8ab90de0b66891
+COPY --from=builder /build/matrimail /usr/bin/matrimail
+COPY --from=probe /bin/busybox /usr/bin/busybox

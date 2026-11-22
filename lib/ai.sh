@@ -34,6 +34,18 @@ ai_prepare() {
         restorecon /etc/den-plus/ai-ollama.env || { rm -f "$candidate"; return 1; }
     fi
     rm -f "$candidate"
+    candidate="$(mktemp)" || return 1
+    {
+        printf 'LOCAL_OLLAMA_URL=http://127.0.0.1:11435\n'
+        printf 'REMOTE_OLLAMA_URL=%s\n' "$AI_REMOTE_OLLAMA_URL"
+        printf 'FALLBACK_MODEL=%s\nMODEL_CACHE_FILE=%s/ai/router/remote-models.json\n' "$AI_MODEL" "$DATA_DIR"
+    } > "$candidate" || { rm -f "$candidate"; return 1; }
+    install -m 600 "$candidate" "$DEPLOY_DIR/private/ai-router.env" || { rm -f "$candidate"; return 1; }
+    if [[ "$EUID" == 0 && "$DEPLOY_DIR" == /srv/den/plus/deployment ]]; then
+        install -m 600 "$candidate" /etc/den-plus/ai-router.env || { rm -f "$candidate"; return 1; }
+        restorecon /etc/den-plus/ai-router.env || { rm -f "$candidate"; return 1; }
+    fi
+    rm -f "$candidate"
 }
 
 ai_install_runtime() {
@@ -69,14 +81,25 @@ ai_install() {
     ai_prepare || return 1
     allow_data_traversal den-ai "$DATA_DIR" "$DATA_DIR/ai" || return 1
     chown -R den-ai:den-ai "$DATA_DIR/ai/ollama" || return 1
+    install -d -o den-ai -g den-ai -m 750 "$DATA_DIR/ai/router" || return 1
     ai_install_runtime "$runtime" || return 1
+    install -m 644 "$DEPLOY_DIR/templates/ollama-router.py" /opt/den-ai/ollama-router.py || return 1
     install -m 644 "$DEPLOY_DIR/templates/systemd/den-ai-ollama.service" /etc/systemd/system/ || return 1
+    install -m 644 "$DEPLOY_DIR/templates/systemd/den-ai-router.service" /etc/systemd/system/ || return 1
+    if ss -H -ltn '( sport = :11436 )' | grep -q . &&
+        ! systemctl is-active --quiet den-ai-router.service; then
+        fail 'Localhost port 11436 is already in use; stop or migrate its current service first.'
+    fi
     systemctl daemon-reload || return 1
     systemctl enable den-ai-ollama.service || return 1
+    systemctl enable den-ai-router.service || return 1
     systemctl restart den-ai-ollama.service || return 1
     curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 2 \
         http://127.0.0.1:11435/api/version >/dev/null || return 1
     OLLAMA_HOST=127.0.0.1:11435 "$runtime/bin/ollama" pull "$AI_MODEL" || return 1
+    systemctl restart den-ai-router.service || return 1
+    curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 2 \
+        http://127.0.0.1:11436/health >/dev/null || return 1
     log 'AI installed. Verify GPU use with sudo den-plus ai-status; CPU fallback does not prove GPU acceleration.'
 }
 
@@ -93,25 +116,33 @@ ai_setup() {
 ai_health_check() {
     [[ "${AI_ENABLED:-no}" == yes ]] || return 0
     systemctl is-active --quiet den-ai-ollama.service || fail 'DEN+ Ollama is down; run sudo den-plus ai-status.'
+    systemctl is-active --quiet den-ai-router.service || fail 'DEN+ AI router is down; run sudo den-plus ai-status.'
     curl --fail --silent --show-error --max-time 10 http://127.0.0.1:11435/api/tags |
         jq -e --arg model "$AI_MODEL" 'any(.models[]; .name == $model or .name == ($model + ":latest"))' >/dev/null ||
         fail 'DEN+ AI model is unavailable; check the local Ollama service and model download.'
+    curl --fail --silent --show-error --max-time 10 http://127.0.0.1:11436/health |
+        jq -e '.status == "ok"' >/dev/null || fail 'DEN+ AI router is not responding.'
 }
 
 ai_start() {
     [[ "${AI_ENABLED:-no}" == yes ]] || return 0
-    systemctl start den-ai-ollama.service
+    systemctl start den-ai-ollama.service den-ai-router.service
 }
 
 ai_stop() {
     [[ "${AI_ENABLED:-no}" == yes ]] || return 0
-    systemctl stop den-ai-ollama.service
+    systemctl stop den-ai-router.service den-ai-ollama.service
 }
 
 ai_status() {
     [[ "${AI_ENABLED:-no}" == yes ]] || fail 'AI is not enabled; see docs/ai.md.'
     systemctl status den-ai-ollama.service --no-pager || return 1
+    systemctl status den-ai-router.service --no-pager || return 1
     OLLAMA_HOST=127.0.0.1:11435 /opt/den-ai/ollama-0.40.13/bin/ollama ps
+}
+
+nvidia_power_policy_present() {
+    [[ -n "${NVIDIA_POWER_LIMIT_W:-}" || -e "$1" ]]
 }
 
 configure_nvidia_power() {
@@ -119,10 +150,13 @@ configure_nvidia_power() {
     install -d -m 755 /usr/local/libexec || return 1
     install -m 755 "$DEPLOY_DIR/templates/nvidia-power-limit.sh" /usr/local/libexec/den-plus-nvidia-power || return 1
     restorecon /usr/local/libexec/den-plus-nvidia-power || return 1
-    if [[ -n "${NVIDIA_POWER_LIMIT_W:-}" || -e /etc/den-plus/nvidia-power.env ]]; then
+    if nvidia_power_policy_present /etc/den-plus/nvidia-power.env; then
         install -d -m 755 /etc/systemd/system/den.service.d || return 1
         install -m 644 "$DEPLOY_DIR/templates/systemd/den-gpu-ready.conf" \
             /etc/systemd/system/den.service.d/den-plus-gpu.conf || return 1
+        install -d -m 755 /etc/systemd/system/den-ai-ollama.service.d || return 1
+        install -m 644 "$DEPLOY_DIR/templates/systemd/den-ollama-gpu-ready.conf" \
+            /etc/systemd/system/den-ai-ollama.service.d/den-plus-gpu.conf || return 1
     fi
     systemctl daemon-reload || return 1
     if [[ -z "${NVIDIA_POWER_LIMIT_W:-}" ]]; then

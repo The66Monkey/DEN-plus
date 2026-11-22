@@ -41,6 +41,7 @@ source "$ROOT/lib/ai.sh"
 source "$ROOT/lib/rag.sh"
 source "$ROOT/lib/nas.sh"
 source "$ROOT/lib/audiobooks.sh"
+source "$ROOT/lib/matrix.sh"
 source "$ROOT/lib/integration.sh"
 case "$ACTION" in
     hook-prepare|hook-start|hook-stop|hook-check|hook-before-backup|hook-after-backup) ;;

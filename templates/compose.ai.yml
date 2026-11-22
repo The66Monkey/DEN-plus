@@ -15,7 +15,7 @@ services:
       ENABLE_OLLAMA_API: 'true'
       ENABLE_DIRECT_CONNECTIONS: 'false'
       ENABLE_VERSION_UPDATE_CHECK: 'false'
-      OLLAMA_BASE_URLS: 'http://127.0.0.1:11435${AI_REMOTE_OLLAMA_URL:+;}${AI_REMOTE_OLLAMA_URL:-}'
+      OLLAMA_BASE_URLS: 'http://127.0.0.1:11436'
     volumes:
       - /srv/den/ai/webui:/app/backend/data:z
     mem_limit: 2g

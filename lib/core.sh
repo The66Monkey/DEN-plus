@@ -21,6 +21,7 @@ read_plus_settings() {
     AUDIOBOOKS_VOICE=af_heart
     AUDIOBOOKS_LANG=en-us
     AUDIOBOOKS_DEVICE=auto
+    MATRIX_ENABLED=no
     LAMP_ENABLED=yes
     INBUXA_ENABLED=yes
     SMTP_BIND_ADDRESS=0.0.0.0
@@ -37,7 +38,7 @@ read_plus_settings() {
         [[ "$line" == *=* ]] || fail 'Use unquoted KEY=value lines in DEN+ settings.'
         key="${line%%=*}"; value="${line#*=}"
         case "$key" in
-            AI_ENABLED|AI_MODEL|AI_REMOTE_OLLAMA_URL|RAG_ENABLED|RAG_WEB_ENABLED|NAS_ENABLED|NAS_SERVER|NAS_SHARE|NAS_UID|NAS_GID|AUDIOBOOKS_ENABLED|AUDIOBOOKS_USER|AUDIOBOOKS_VOICE|AUDIOBOOKS_LANG|AUDIOBOOKS_DEVICE|LAMP_ENABLED|INBUXA_ENABLED|SMTP_BIND_ADDRESS|SMTP_PORT|MAILBOX_BIND_ADDRESS|MAILBOX_SUBMISSION_PORT|MAILBOX_IMAPS_PORT|INBUXA_SETUP_PORT|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) ;;
+            AI_ENABLED|AI_MODEL|AI_REMOTE_OLLAMA_URL|RAG_ENABLED|RAG_WEB_ENABLED|NAS_ENABLED|NAS_SERVER|NAS_SHARE|NAS_UID|NAS_GID|AUDIOBOOKS_ENABLED|AUDIOBOOKS_USER|AUDIOBOOKS_VOICE|AUDIOBOOKS_LANG|AUDIOBOOKS_DEVICE|MATRIX_ENABLED|LAMP_ENABLED|INBUXA_ENABLED|SMTP_BIND_ADDRESS|SMTP_PORT|MAILBOX_BIND_ADDRESS|MAILBOX_SUBMISSION_PORT|MAILBOX_IMAPS_PORT|INBUXA_SETUP_PORT|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) ;;
             *) fail "Unknown DEN+ setting: $key" ;;
         esac
         [[ ! -v "seen[$key]" ]] || fail "Duplicate DEN+ setting: $key"
@@ -47,7 +48,7 @@ read_plus_settings() {
     [[ "$AI_ENABLED" =~ ^(yes|no)$ && "$AUDIOBOOKS_ENABLED" =~ ^(yes|no)$ &&
         "$LAMP_ENABLED" =~ ^(yes|no)$ && "$INBUXA_ENABLED" =~ ^(yes|no)$ &&
         "$RAG_ENABLED" =~ ^(yes|no)$ && "$RAG_WEB_ENABLED" =~ ^(yes|no)$ &&
-        "$NAS_ENABLED" =~ ^(yes|no)$ ]] || fail 'Feature switches must be yes or no.'
+        "$NAS_ENABLED" =~ ^(yes|no)$ && "$MATRIX_ENABLED" =~ ^(yes|no)$ ]] || fail 'Feature switches must be yes or no.'
     [[ "$NAS_SHARE" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$ ]] || fail 'NAS_SHARE must be one simple SMB share name.'
     [[ "$NAS_UID" =~ ^(0|[1-9][0-9]{0,8})$ && "$NAS_GID" =~ ^(0|[1-9][0-9]{0,8})$ ]] ||
         fail 'NAS_UID and NAS_GID must be numeric IDs from 0 to 999999999.'

@@ -1,8 +1,7 @@
 [Unit]
 Description=DEN+ private local Ollama
 Wants=network-online.target
-Requires=den-nvidia-power.service
-After=network-online.target den-nvidia-power.service
+After=network-online.target
 
 [Service]
 Type=simple

@@ -12,6 +12,12 @@ optional LAMP and Stalwart services, core delegation,
 serial queue behavior, upload settling/hash checks, exact phoneme/GPU-memory
 bounds, failed-input persistence/retry, private Nextcloud mount response shapes
 and prior-state backup restoration. The default suite never deploys to a live host.
+`tests/matrix-live.py` tests the bot against an isolated Synapse named
+`matrix.example.test`. Set `MATRIX_TEST_QUICK_LOGIN=yes` to test quick login
+with the dummy account `pilot@example.test` and `tests/matrix-mock-imap.py` at
+`imap.example.test:993`; the test bridge must trust its test TLS certificate.
+Run it inside the isolated Synapse container with `MATRIX_TEST_PASSWORD` set
+to the test administrator's password. Do not use a production Matrix server.
 Retrieval checks also cover namespace/field validation, chunking, hybrid rank
 fusion, embedding dimensions, context budgets, committed-file filtering,
 secret separation, memory-write boundaries and VPN namespace lifecycle.
@@ -22,6 +28,11 @@ transport errors, review acceptance gating, existing RAG reuse and repeatable
 config merges that preserve unrelated settings. The explicit local model
 trace is `python3 -B tests/continue-live.py`; it is not run by the default
 suite and does not test the editor UI. See [local coding](local-coding.md).
+AI router tests cover merged and cached model lists, workstation success,
+pre-output load-error fallback, response model preservation, offline operation,
+non-streaming requests, failures after output starts and failure of both models.
+Concurrent AI requests also test per-machine busy-model selection, independent
+DEN/workstation routing and lock release after completion or exceptions.
 Narration checks cover sentence/dialogue boundaries, abbreviations and decimals,
 punctuation-preferred phoneme splits, exact silence-frame counts, source order,
 and narration-version cache invalidation.

@@ -23,7 +23,9 @@ systemctl() {
         'is-active den-plus-nas-check.timer') echo active ;;
         'is-active den-audiobooks.service') echo "$WORKER"; [[ "$WORKER" == active ]] ;;
         'is-active den-ai-ollama.service') echo "$OLLAMA"; [[ "$OLLAMA" == active ]] ;;
+        'is-active den-ai-router.service') echo "$OLLAMA"; [[ "$OLLAMA" == active ]] ;;
         'start den-ai-ollama.service') [[ "$FAIL_RESUME" == no ]] ;;
+        'start den-ai-router.service') [[ "$FAIL_RESUME" == no ]] ;;
         *) return 0 ;;
     esac
 }
@@ -35,6 +37,7 @@ plus_stop() { printf 'stop\n' >> "$CALLS"; [[ "$FAIL_STOP" == no ]]; }
 before_backup
 [[ -f "$STATE" ]]
 grep -Fxq den-ai-ollama.service "$STATE"
+grep -Fxq den-ai-router.service "$STATE"
 ! grep -Fxq den-audiobooks.service "$STATE"
 if (before_backup) >/dev/null 2>&1; then fail 'Accepted unresolved backup state.'; fi
 after_backup
@@ -50,6 +53,7 @@ if before_backup; then fail 'Pause failure returned success.'; fi
 after_backup
 grep -Fxq 'systemctl:start --no-block den-audiobooks.service' "$CALLS"
 ! grep -Fxq 'systemctl:start den-ai-ollama.service' "$CALLS"
+! grep -Fxq 'systemctl:start den-ai-router.service' "$CALLS"
 ! grep -Fq 'compose:start' "$CALLS"
 FAIL_STOP=no
 OLLAMA=active

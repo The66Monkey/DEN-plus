@@ -13,6 +13,7 @@ source "$ROOT/lib/ai.sh"
 source "$ROOT/lib/rag.sh"
 source "$ROOT/lib/nas.sh"
 source "$ROOT/lib/audiobooks.sh"
+source "$ROOT/lib/matrix.sh"
 source "$ROOT/lib/integration.sh"
 TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
@@ -46,7 +47,7 @@ for invalid in 'AI_ENABLED=maybe' 'AI_MODEL=bad model' 'DOMAIN=example.net' \
     'NAS_SHARE=media,guest' 'NAS_UID=012' 'NAS_GID=-1' \
     'AI_REMOTE_OLLAMA_URL=http://192.168.1.2:11434' 'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:65536' \
     'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:11435' 'AUDIOBOOKS_DEVICE=gpu' \
-    'LAMP_ENABLED=maybe' 'INBUXA_ENABLED=maybe' 'SMTP_BIND_ADDRESS=999.0.0.1' \
+    'LAMP_ENABLED=maybe' 'INBUXA_ENABLED=maybe' 'MATRIX_ENABLED=maybe' 'SMTP_BIND_ADDRESS=999.0.0.1' \
     'SMTP_PORT=65536' 'INBUXA_SETUP_PORT=25' \
     'NVIDIA_POWER_LIMIT_W=5' 'NVIDIA_GPU_ID=invalid'; do
     printf '%s\n' "$invalid" > "$TEMP/settings"
@@ -58,6 +59,34 @@ if (read_plus_settings "$TEMP/settings") >/dev/null 2>&1; then fail 'Accepted du
 read_plus_settings "$ROOT/config/example.env"
 LAMP_ENABLED=no
 INBUXA_ENABLED=no
+MATRIX_ENABLED=yes
+mkdir -p "$DATA_DIR/matrix"
+if (matrix_prepare) >"$TEMP/error" 2>&1; then fail 'Accepted incomplete Matrix data.'; fi
+grep -Fq 'Matrix data is incomplete' "$TEMP/error"
+mkdir -p "$DATA_DIR/matrix/"{synapse,bridge,element}
+printf 'saved\n' | tee "$DATA_DIR/matrix/synapse/homeserver.yaml" \
+    "$DATA_DIR/matrix/bridge/config.yaml" "$DATA_DIR/matrix/bridge/registration.yaml" \
+    "$DATA_DIR/matrix/private.env" >/dev/null
+printf '{"default_server_config":{"m.homeserver":{"base_url":"https://matrix.%s"}}}\n' "$DOMAIN" \
+    > "$DATA_DIR/matrix/element/config.json"
+docker() {
+    printf '%s\n' "$*" >> "$CALLS"
+    case "$1 $2" in
+        'image inspect') [[ "${IMAGE_PRESENT:-yes}" == yes ]] ;;
+        'build -t') [[ "${FAIL_BUILD:-no}" != yes ]] ;;
+        *) return 1 ;;
+    esac
+}
+matrix_prepare
+! grep -q '^build ' "$CALLS" || fail 'Rebuilt the existing Matrimail image.'
+IMAGE_PRESENT=no matrix_prepare
+grep -Fq 'build -t den-plus-matrimail:1.9.3-quicklogin1' "$CALLS" || fail 'Missing Matrimail image was not built.'
+if (IMAGE_PRESENT=no FAIL_BUILD=yes matrix_prepare) >"$TEMP/error" 2>&1; then fail 'Accepted a failed Matrimail build.'; fi
+grep -Fq 'Could not build the Matrimail image' "$TEMP/error"
+unset -f docker
+if (DOMAIN=other.example matrix_prepare) >"$TEMP/error" 2>&1; then fail 'Accepted a changed Matrix server name.'; fi
+grep -Fq 'Matrix server name differs' "$TEMP/error"
+MATRIX_ENABLED=no
 AI_ENABLED=yes
 ai_prepare
 cp "$PLUS_DIR/private/ai-webui.env" "$TEMP/secret"
@@ -65,6 +94,13 @@ ai_prepare
 cmp "$TEMP/secret" "$PLUS_DIR/private/ai-webui.env"
 [[ "$(stat -c %a "$PLUS_DIR/private/ai-webui.env")" == 600 ]]
 grep -Fxq OLLAMA_KEEP_ALIVE=2m "$PLUS_DIR/private/ai-ollama.env"
+grep -Fxq LOCAL_OLLAMA_URL=http://127.0.0.1:11435 "$PLUS_DIR/private/ai-router.env"
+grep -Fxq FALLBACK_MODEL=llama3.2:3b "$PLUS_DIR/private/ai-router.env"
+AI_REMOTE_OLLAMA_URL=http://127.0.0.1:11434
+ai_prepare
+grep -Fxq REMOTE_OLLAMA_URL=http://127.0.0.1:11434 "$PLUS_DIR/private/ai-router.env"
+AI_REMOTE_OLLAMA_URL=
+ai_prepare
 printf 'broken\n' > "$PLUS_DIR/private/ai-webui.env"
 if (ai_prepare) >/dev/null 2>&1; then fail 'Regenerated broken existing credentials.'; fi
 cp "$TEMP/secret" "$PLUS_DIR/private/ai-webui.env"
@@ -85,6 +121,45 @@ ai_install_runtime "$TEMP/verified-runtime"
 [[ "$(stat -c %a "$TEMP/verified-runtime/bin")" == 755 ]]
 [[ "$(stat -c %a "$TEMP/verified-runtime/bin/ollama")" == 644 ]]
 
+(
+    NVIDIA_POWER_LIMIT_W=
+    ! nvidia_power_policy_present "$TEMP/power-policy"
+    NVIDIA_POWER_LIMIT_W=100
+    nvidia_power_policy_present "$TEMP/power-policy"
+    NVIDIA_POWER_LIMIT_W=
+    touch "$TEMP/power-policy"
+    nvidia_power_policy_present "$TEMP/power-policy"
+)
+(
+    CALLS="$TEMP/power-calls"
+    install() {
+        printf '%s\n' "$*" >> "$CALLS"
+        [[ "${FAIL_POWER_DROPIN:-no}" != yes || "$*" != *den-ollama-gpu-ready.conf* ]]
+    }
+    restorecon() { :; }
+    systemctl() { :; }
+    nvidia_power_policy_present() { [[ "$POWER_POLICY" == yes ]]; }
+    nvidia-smi() { return 1; }
+    NVIDIA_POWER_LIMIT_W=
+    POWER_POLICY=no
+    : > "$CALLS"
+    configure_nvidia_power
+    ! grep -Fq den-ollama-gpu-ready.conf "$CALLS" || fail 'Unconfigured NVIDIA policy affected Ollama.'
+    POWER_POLICY=yes
+    : > "$CALLS"
+    configure_nvidia_power
+    grep -Fq 'den-ollama-gpu-ready.conf /etc/systemd/system/den-ai-ollama.service.d/den-plus-gpu.conf' "$CALLS"
+    if FAIL_POWER_DROPIN=yes configure_nvidia_power; then fail 'Accepted a failed GPU dependency install.'; fi
+    NVIDIA_POWER_LIMIT_W=100
+    : > "$CALLS"
+    if (configure_nvidia_power) >"$TEMP/error" 2>&1; then fail 'Accepted an unavailable configured NVIDIA GPU.'; fi
+    grep -Fq den-ollama-gpu-ready.conf "$CALLS"
+)
+! grep -Eq '^Requires=.*den-nvidia-power.service' "$ROOT/templates/systemd/den-ai-ollama.service" ||
+    fail 'Default Ollama service requires NVIDIA.'
+grep -Fxq 'Requires=den-nvidia-power.service' "$ROOT/templates/systemd/den-ollama-gpu-ready.conf"
+grep -Fxq 'After=den-nvidia-power.service' "$ROOT/templates/systemd/den-ollama-gpu-ready.conf"
+
 compose() { printf 'core:%s:%s\n' "$DEPLOY_DIR" "$*" >> "$CALLS"; }
 core_compose config --quiet
 grep -Fxq "core:$CORE_DIR:config --quiet" "$CALLS"
@@ -104,7 +179,25 @@ grep -Fq 'Other features (not enabled)' "$CORE_DIR/home/index.html"
 jq -e '.http.routers.ai.middlewares == ["private","headers"] and .http.services.ai.loadBalancer.servers[0].url == "http://172.30.44.1:28413"' "$CORE_DIR/routes.json" >/dev/null
 grep -Fxq "host-record=ai.$DOMAIN,$LAN_IP" "$CORE_DIR/private/dnsmasq.conf"
 [[ -f "$CORE_DIR/private/addon-hook" ]]
+MATRIX_ENABLED=yes
 write_integration
+jq -e '.http.routers["matrix-web"].middlewares == ["private","headers"] and
+    .http.routers["matrix-api"].middlewares == ["private","headers"] and
+    (.http.routers["matrix-api"].rule | contains("PathPrefix(`/.well-known/matrix`)")) and
+    .http.services["matrix-web"].loadBalancer.servers[0].url == "http://matrix-element:80" and
+    .http.services["matrix-api"].loadBalancer.servers[0].url == "http://matrix-synapse:8008"' \
+    "$CORE_DIR/routes.json" >/dev/null
+grep -Fq "href=\"https://matrix.$DOMAIN/\"" "$CORE_DIR/home/index.html"
+grep -Fxq "host-record=matrix.$DOMAIN,$LAN_IP" "$CORE_DIR/private/dnsmasq.conf"
+grep -Fq 'matrix-matrimail:' "$CORE_DIR/private/compose-addon.yml"
+MATRIX_ENABLED=no
+write_integration
+if grep -Fq "href=\"https://matrix.$DOMAIN/\"" "$CORE_DIR/home/index.html"; then
+    fail 'Disabled Matrix still appears on the homepage.'
+fi
+if grep -Fq 'matrix-matrimail:' "$CORE_DIR/private/compose-addon.yml"; then
+    fail 'Disabled Matrix is still in the core Compose project.'
+fi
 ln -s /nonexistent "$CORE_DIR/private/test-link"
 mv "$CORE_DIR/private/test-link" "$CORE_DIR/private/dns-addon.conf"
 if (claim_integration) >/dev/null 2>&1; then fail 'Accepted symlink integration artifact.'; fi

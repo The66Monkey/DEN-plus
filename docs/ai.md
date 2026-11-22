@@ -46,9 +46,10 @@ included in DEN snapshots; Jellyfin/Immich caches are excluded.
 
 Existing deployments without the setting retain their placement. Changing the
 setting or running `den-plus ai-setup` alone does not migrate data.
-For a migration, stop `den-ai-ollama.service` and the `openwebui`/`rag` containers,
-copy and checksum-verify these directories while preserving Linux ownership,
-permissions, hard links, ACLs and SELinux labels, then install and activate
+For a migration, stop `den-ai-ollama.service`, `den-ai-router.service` and the
+`openwebui`/`rag` containers. Copy and checksum-verify these directories,
+preserving Linux ownership, permissions, hard links, ACLs and SELinux labels,
+then install and activate
 matching bind-mount units. Recreate or restart the affected containers only
 after mounting; WebUI's parent directory is a container bind mount.
 
@@ -98,9 +99,10 @@ validation endpoint; the actual app remains allowlisted.
 ## Model selection and GPU residency
 
 DEN+'s default is a modest 3B chat model: 4096-token context, one loaded model,
-one simultaneous generation and a **two-minute idle unload**. Idle residency
-is not constant inference. Opening/closing WebUI does not directly load/unload
-a model. Inspect generation and GPU use; CPU fallback is not proof of GPU use.
+one simultaneous generation and a **two-minute idle unload**. This model is
+also the fallback for workstation-model errors. Idle residency is not constant
+inference. Opening/closing WebUI does not directly load/unload a model. Inspect
+generation and GPU use; CPU fallback is not proof of GPU use.
 
 ```bash
 sudo den-plus ai-status
@@ -113,14 +115,47 @@ Change `AI_MODEL` in DEN+'s settings, run `sudo den-plus ai-setup`, refresh WebU
 and select the new tag in its picker. The setting provisions a model; it does
 not force existing chats to switch or delete older downloads.
 
+For WebUI installations using `qwen3:4b-instruct-2507-q4_K_M` as the small
+model, deferred tool search reduces the tool definitions sent with each
+request. Add these settings to `/srv/den/plus/deployment/private/ai-webui.env`:
+
+```text
+DEFAULT_MODELS=qwen3:4b-instruct-2507-q4_K_M
+ENABLE_TOOL_SEARCH=true
+TOOL_SEARCH_DEFER_THRESHOLD=0
+TOOL_SEARCH_DEFER_BUILTIN_TOOLS=true
+```
+
+Set `AI_MODEL` to the same tag in DEN+'s settings and run
+`sudo den-plus ai-setup`. Tool search affects all WebUI models; it does not
+change direct Ollama clients. Manage shared model access in WebUI's model
+settings. Changing the default does not change existing chats.
+
 Older NVIDIA cards require a compatible driver/CUDA backend. The pinned runtime
 includes CUDA 12 and CUDA 13; do not replace a working legacy driver because
 CUDA 13 skips an old GPU. A GTX 970 with a 580-series driver was previously
 verified generating the 3B model on GPU. Other hosts require a real test.
 Jellyfin and narration can contend for memory/compute.
 
+Ollama does not require NVIDIA when no NVIDIA power policy is configured.
+For a compatible AMD GPU, enable Ollama's Vulkan backend in a host-specific
+systemd override:
+
+```bash
+sudo systemctl edit den-ai-ollama.service
+```
+
+```ini
+[Service]
+Environment=OLLAMA_VULKAN=1
+```
+
+Restart `den-ai-ollama.service` and verify GPU use with the commands above.
+The override remains separate from DEN+ service templates.
+
 With a configured or retained NVIDIA power policy, DEN+ installs an additive
-`den.service` drop-in ordering startup after Fedora's `akmods.service`. The
+`den.service` drop-in ordering startup after Fedora's `akmods.service` and an
+Ollama drop-in requiring the power-policy unit. The
 power-policy unit waits for it too. Kernel/distribution upgrades can rebuild
 the driver during boot; starting DEN before that finishes otherwise prevents
 the core containers from starting. An unsuccessful build still requires repair:
@@ -143,10 +178,44 @@ ssh -NT -o BatchMode=yes -o StrictHostKeyChecking=yes \
   -R 127.0.0.1:11434:127.0.0.1:11434 YOUR-USER@DEN-LAN-IP
 ```
 
-Rerun `sudo den-plus ai-setup`. WebUI aggregates both installed-model lists.
-**Selection is manual:** it requests the exact selected model, not whichever
-is already loaded. Select DEN's model if the workstation is offline; there is
-no silent provider substitution. Browser location does not select the GPU.
+Rerun `sudo den-plus ai-setup`. WebUI presents the combined DEN and workstation
+model list through a local Ollama-compatible router. It keeps a cached copy of
+workstation model names at `/srv/den/ai/router/remote-models.json`, so models
+already discovered remain selectable while the workstation is offline.
+Each model-list request refreshes the workstation list and replaces the cache,
+removing deleted models even when the new list is empty. If the workstation
+cannot be reached, the last-known list is retained. The cache stores only model
+metadata, not model weights or chats.
+
+For WebUI chat/generation requests, each machine uses one busy model until all
+its active requests finish. The first request chooses it; overlapping requests
+silently use that same model, even if users selected another. DEN and workstation
+locks are independent, and existing Ollama queue/concurrency settings still
+apply. Once idle, the next request can choose a different model. This does not
+lock models merely resident in memory or control clients connecting directly to
+Ollama, such as Continue.
+
+WebUI requests using workstation `qwen3.8-27b-ud-q4_k_m:latest` default to
+`keep_alive=10m` to avoid repeated cold loads. Explicit request values override
+this, and DEN fallback retains its own idle policy. Qwen thinking settings are
+unchanged. This keeps most workstation GPU memory occupied longer after chats.
+For thinking requests (including requests without an explicit `think` setting),
+the shared Qwen model defaults to `temperature=1.0`, `top_p=0.95`, `top_k=20`,
+`min_p=0.0`, `presence_penalty=0.0` and Ollama's `repeat_penalty=1.0`.
+Explicit sampling options override these defaults. Explicit `think=false`
+requests, other models and DEN fallback do not receive these sampling defaults.
+Context size and output limits are unchanged.
+
+Selecting a workstation model tries that model, or the workstation's busy model,
+first. If the workstation
+connection fails or Ollama reports an error before generating output, DEN+
+silently retries with `AI_MODEL`; the chat remains associated with the selected
+model. If the workstation has started generating, the router does not mix in a
+second response. Slow CPU-only generation is not detected or switched: Ollama
+may use CPU instead of failing when GPU memory is insufficient. If both the
+workstation and fallback fail, WebUI reports the request error. Browser location
+does not select the GPU. Router fallback events are recorded in
+`sudo journalctl -u den-ai-router.service`.
 
 On the workstation, use `ollama list`, `pull TAG`, `show TAG`, `run TAG`,
 `ps`, `stop TAG` and `rm TAG`. Downloaded models use disk, not GPU memory;

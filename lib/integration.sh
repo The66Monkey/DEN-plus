@@ -23,7 +23,8 @@ write_homepage_integration() (
     trap 'rm -f "$candidate"' EXIT
     jq -n --arg domain "$DOMAIN" --arg ai "$AI_ENABLED" --arg rag "${RAG_ENABLED:-no}" \
         --arg audio "$AUDIOBOOKS_ENABLED" --arg nas "${NAS_ENABLED:-no}" \
-        --arg lamp "$LAMP_ENABLED" --arg mail "$INBUXA_ENABLED" --arg power "${NVIDIA_POWER_LIMIT_W:-}" '
+        --arg lamp "$LAMP_ENABLED" --arg mail "$INBUXA_ENABLED" --arg power "${NVIDIA_POWER_LIMIT_W:-}" \
+        --arg matrix "${MATRIX_ENABLED:-no}" '
         "https://git.scandinavianhacking.dedyn.io/The66Monkey/DEN-plus/src/branch/main/docs/" as $docs |
         {title:"DEN+ functions", features:[
             {label:"AI - Open WebUI", enabled:($ai == "yes"), url:("https://ai." + $domain + "/"),
@@ -36,6 +37,8 @@ write_homepage_integration() (
                 description:"Read-only NAS library; manage mounts with den-plus nas-status."},
             {label:"LAMP website", enabled:($lamp == "yes"), url:("https://lamp." + $domain + "/"),
                 description:"Private PHP/Apache website."},
+            {label:"Matrix - Element", enabled:($matrix == "yes"), url:("https://matrix." + $domain + "/"),
+                description:"Chat and bridged email."},
             {label:"Inbuxa mail", enabled:($mail == "yes"), url:("https://webmail." + $domain + "/"),
                 description:("Mail, calendar, contacts and files; administration: https://admin." + $domain + "/")},
             {label:"NVIDIA power policy", enabled:($power != ""), url:($docs + "ai.md"),
@@ -48,7 +51,7 @@ write_homepage_integration() (
 write_compose_integration() {
     local destination="$1"
     if [[ "$AUDIOBOOKS_ENABLED" != yes && "$LAMP_ENABLED" != yes && "$INBUXA_ENABLED" != yes &&
-        "${RAG_WEB_ENABLED:-no}" != yes && "${NAS_ENABLED:-no}" != yes ]]; then
+        "${RAG_WEB_ENABLED:-no}" != yes && "${NAS_ENABLED:-no}" != yes && "${MATRIX_ENABLED:-no}" != yes ]]; then
         printf 'services: {}\n' > "$destination"
         return
     fi
@@ -59,6 +62,10 @@ write_compose_integration() {
         fi
         if [[ "$LAMP_ENABLED" == yes ]]; then
             tail -n +2 "$PLUS_DIR/templates/compose.lamp.yml" || return 1
+        fi
+        if [[ "${MATRIX_ENABLED:-no}" == yes ]]; then
+            tail -n +2 "$PLUS_DIR/templates/compose.matrix.yml" |
+                sed "s|@PLUS_DIR@|$PLUS_DIR|g" || return 1
         fi
         if [[ "${RAG_WEB_ENABLED:-no}" == yes ]]; then
             tail -n +2 "$PLUS_DIR/templates/compose.rag-egress.yml" || return 1
@@ -97,7 +104,8 @@ write_integration() (
     else
         : > "$CORE_DIR/private/backup-excludes"
     fi
-    jq -n --arg ai "$AI_ENABLED" --arg lamp "$LAMP_ENABLED" --arg inbuxa "$INBUXA_ENABLED" --arg domain "$DOMAIN" '
+    jq -n --arg ai "$AI_ENABLED" --arg lamp "$LAMP_ENABLED" --arg inbuxa "$INBUXA_ENABLED" \
+        --arg matrix "${MATRIX_ENABLED:-no}" --arg domain "$DOMAIN" '
         {
             http: (
                 {
@@ -106,6 +114,13 @@ write_integration() (
                             service: "ai", middlewares: ["private","headers"], tls: {certResolver:"home"}}} else {} end) +
                         (if $lamp == "yes" then {lamp: {rule: ("Host(`lamp." + $domain + "`)"), entryPoints: ["websecure"],
                             service: "lamp", middlewares: ["private","headers"], tls: {certResolver:"home"}}} else {} end) +
+                        (if $matrix == "yes" then {
+                            "matrix-web": {rule: ("Host(`matrix." + $domain + "`)"), entryPoints: ["websecure"],
+                                service: "matrix-web", middlewares: ["private","headers"], tls: {certResolver:"home"}},
+                            "matrix-api": {rule: ("Host(`matrix." + $domain + "`) && (PathPrefix(`/_matrix`) || PathPrefix(`/_synapse/client`) || PathPrefix(`/.well-known/matrix`))"),
+                                entryPoints: ["websecure"], service: "matrix-api", middlewares: ["private","headers"],
+                                tls: {certResolver:"home"}}
+                        } else {} end) +
                         (if $inbuxa == "yes" then {
                             "inbuxa-admin": {rule: ("Host(`admin." + $domain + "`)"), entryPoints: ["websecure"],
                                 service: "inbuxa-admin", middlewares: ["private","headers"], tls: {certResolver:"home"}},
@@ -116,6 +131,10 @@ write_integration() (
                     services: (
                         (if $ai == "yes" then {ai: {loadBalancer: {servers:[{url:"http://172.30.44.1:28413"}]}}} else {} end) +
                         (if $lamp == "yes" then {lamp: {loadBalancer: {servers:[{url:"http://lamp:80"}]}}} else {} end) +
+                        (if $matrix == "yes" then {
+                            "matrix-web": {loadBalancer: {servers:[{url:"http://matrix-element:80"}]}},
+                            "matrix-api": {loadBalancer: {servers:[{url:"http://matrix-synapse:8008"}]}}
+                        } else {} end) +
                         (if $inbuxa == "yes" then {
                             "inbuxa-admin": {loadBalancer: {servers:[{url:"http://inbuxa-admin:8080"}]}},
                             "inbuxa-webmail": {loadBalancer: {servers:[{url:"http://inbuxa-webmail:8080"}]}}
@@ -148,6 +167,9 @@ write_integration() (
     if [[ "$AI_ENABLED" == yes ]]; then
         printf 'host-record=ai.%s,%s\n' "$DOMAIN" "$LAN_IP" >> "$CORE_DIR/private/dns-addon.conf" || return 1
     fi
+    if [[ "${MATRIX_ENABLED:-no}" == yes ]]; then
+        printf 'host-record=matrix.%s,%s\n' "$DOMAIN" "$LAN_IP" >> "$CORE_DIR/private/dns-addon.conf" || return 1
+    fi
     install -m 600 "$PLUS_DIR/templates/addon-hook.sh" "$CORE_DIR/private/addon-hook" || return 1
     core_compose config --quiet || return 1
     write_homepage_integration || return 1
@@ -163,6 +185,7 @@ write_integration() (
 plus_prepare() {
     configure_nvidia_power || return 1
     rag_prepare || return 1
+    matrix_prepare || return 1
     if [[ "${NAS_ENABLED:-no}" == yes ]]; then
         nas_prepare || return 1
     else
@@ -182,11 +205,16 @@ EOF
     fi
     if [[ "$AI_ENABLED" == yes ]]; then
         ai_prepare || return 1
-        if [[ ! -f /etc/systemd/system/den-ai-ollama.service || ! -f /opt/den-ai/ollama-0.40.13/.verified ]]; then
+        if [[ ! -f /etc/systemd/system/den-ai-ollama.service ||
+            ! -f /etc/systemd/system/den-ai-router.service ||
+            ! -f /opt/den-ai/ollama-0.40.13/.verified ]]; then
             ai_install || return 1
         fi
     elif [[ -f "$PLUS_DIR/private/ai-webui.env" ]]; then
         plus_compose stop --timeout 120 || return 1
+        if [[ -f /etc/systemd/system/den-ai-router.service ]]; then
+            systemctl disable --now den-ai-router.service || return 1
+        fi
         if [[ -f /etc/systemd/system/den-ai-ollama.service ]]; then
             systemctl disable --now den-ai-ollama.service || return 1
         fi
@@ -264,7 +292,7 @@ before_backup() {
     [[ ! -e "$file" ]] || fail 'Unrestored DEN+ backup state exists; run sudo den-plus resume-backup first.'
     local -a units=()
     if [[ "$AUDIOBOOKS_ENABLED" == yes ]]; then units+=(den-audiobooks.timer den-audiobooks.service); fi
-    if [[ "$AI_ENABLED" == yes ]]; then units+=(den-ai-ollama.service); fi
+    if [[ "$AI_ENABLED" == yes ]]; then units+=(den-ai-ollama.service den-ai-router.service); fi
     if [[ "${NAS_ENABLED:-no}" == yes ]]; then units+=(den-plus-nas-check.timer); fi
     install -d -m 700 "$DATA_DIR/cache/addons" || return 1
     : > "$file"
@@ -286,7 +314,7 @@ after_backup() {
     [[ -f "$file" ]] || return 0
     while IFS= read -r unit; do
         case "$unit" in
-            den-ai-ollama.service) systemctl start "$unit" || return 1 ;;
+            den-ai-ollama.service|den-ai-router.service) systemctl start "$unit" || return 1 ;;
             den-audiobooks.timer|den-plus-nas-check.timer) systemctl start "$unit" || return 1 ;;
             den-audiobooks.service) systemctl start --no-block "$unit" || return 1 ;;
             rag-search|rag-web)

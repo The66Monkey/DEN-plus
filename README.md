@@ -12,6 +12,7 @@ This repository owns optional services and workflows:
 - Offline **Kokoro ebook narration**: Nextcloud Audiobook Inbox -> MP3 tracks ->
   Jellyfin Books library.
 - **Inbuxa mail** with SMTP, IMAPS, submission, webmail and administration.
+- Optional private **Matrix and Matrimail** for email conversations in Element.
 - A private **PHP/Apache LAMP website** behind DEN's HTTPS edge.
 - Optional persistent NVIDIA board power limits.
 - Optional read-only **SMB NAS media**, with systemd automount and independent
@@ -48,6 +49,7 @@ fork or duplicate DEN's base application stack.
 - [Offline audiobooks and narrator previews](docs/audiobooks.md)
 - [Optional NAS media management](docs/nas.md)
 - [Inbuxa mail](docs/mail.md)
+- [Matrix email pilot](docs/matrix.md)
 - [Private LAMP site](docs/lamp.md)
 - [Backup, recovery and separate updates](docs/operations.md)
 - [Validation and test limits](docs/testing.md)

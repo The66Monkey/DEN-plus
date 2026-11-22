@@ -1,0 +1,45 @@
+diff --git a/pkg/connector/commands.go b/pkg/connector/commands.go
+--- a/pkg/connector/commands.go
++++ b/pkg/connector/commands.go
+@@ -209,6 +209,7 @@ func fnLogin(ce *commands.Event, connector *EmailConnector) {
+ 	// Check if the user provided arguments in the command
+ 	args := strings.TrimSpace(ce.RawArgs)
+ 	if args != "" {
++		ce.Redact()
+ 		// Parse text arguments: email:user@domain.com password:pass or password:"quoted pass"
+ 		email, password, err := parseLoginArgs(args)
+ 		if err != nil {
+@@ -769,7 +770,7 @@ func parseQuotedArgs(args string) []string {
+ 	inQuotes := false
+ 	escaped := false
+ 
+-	for i, r := range args {
++	for _, r := range args {
+ 		switch {
+ 		case escaped:
+ 			current.WriteRune(r)
+@@ -786,11 +787,9 @@ func parseQuotedArgs(args string) []string {
+ 		default:
+ 			current.WriteRune(r)
+ 		}
+-
+-		// Handle end of string
+-		if i == len(args)-1 && current.Len() > 0 {
+-			result = append(result, current.String())
+-		}
++	}
++	if current.Len() > 0 {
++		result = append(result, current.String())
+ 	}
+ 
+ 	return result
+@@ -840,8 +839,7 @@ func processTextLogin(ctx context.Context, ce *commands.Event, email, password s
+ 		return err
+ 	}
+ 
+-	// Send success message
+-	ce.Reply(step.Instructions)
++	dispatchLoginStep(ce, loginProcess, step, LoginFlowIDPassword)
+ 	return nil
+ }
+ 
