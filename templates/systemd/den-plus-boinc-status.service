@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh optional BOINC homepage status
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /srv/den/plus/deployment/bin/den-plus boinc-refresh
+TimeoutStartSec=45
+UMask=0022

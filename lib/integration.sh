@@ -5,26 +5,58 @@ claim_integration() {
     [[ ! -L "$marker" ]] || fail 'DEN+ ownership marker cannot be a symlink.'
     if [[ -f "$marker" ]]; then
         [[ "$(cat "$marker")" == "$PLUS_DIR" ]] || fail 'DEN+ integration belongs to another deployment.'
-        for file in addon-hook compose-addon.yml routes-addon.json dns-addon.conf backup-excludes home-addon.json; do
+        for file in addon-hook compose-addon.yml routes-addon.json dns-addon.conf backup-excludes home-addon.json ingress-addon.conf; do
             [[ ! -L "$CORE_DIR/private/$file" ]] || fail "DEN+ integration $file cannot be a symlink."
         done
         return 0
     fi
-    for file in addon-hook compose-addon.yml routes-addon.json dns-addon.conf backup-excludes home-addon.json; do
+    for file in addon-hook compose-addon.yml routes-addon.json dns-addon.conf backup-excludes home-addon.json ingress-addon.conf; do
         [[ ! -e "$CORE_DIR/private/$file" && ! -L "$CORE_DIR/private/$file" ]] || fail "Existing $file needs explicit integration; DEN+ will not overwrite it."
     done
     printf '%s\n' "$PLUS_DIR" > "$marker"
 }
 
+write_mail_ingress() (
+    local file="$CORE_DIR/private/ingress-addon.conf" candidate backup address
+    candidate="$(mktemp)" || return 1
+    backup="$(mktemp)" || { rm -f "$candidate"; return 1; }
+    trap 'rm -f "$candidate" "$backup"' EXIT
+    if [[ "$INBUXA_ENABLED" == yes ]]; then
+        address="$SMTP_BIND_ADDRESS"
+        [[ "$address" != 0.0.0.0 ]] || address="$LAN_IP"
+        printf '%s %s\n' "$address" "$SMTP_PORT" >> "$candidate"
+        address="$MAILBOX_BIND_ADDRESS"
+        [[ "$address" != 0.0.0.0 ]] || address="$LAN_IP"
+        printf '%s %s\n%s %s\n' "$address" "$MAILBOX_SUBMISSION_PORT" "$address" "$MAILBOX_IMAPS_PORT" >> "$candidate"
+    fi
+    if [[ ! -e "$file" && "$INBUXA_ENABLED" != yes ]] || { [[ -f "$file" ]] && cmp -s "$file" "$candidate"; }; then
+        return 0
+    fi
+    grep -Fq 'ingress-addon.conf' "$CORE_DIR/lib/hosts/fedora.sh" ||
+        fail 'Core DEN must support add-on ingress settings before enabling Inbuxa.'
+    if [[ -f "$file" ]]; then cp "$file" "$backup"; else rm "$backup"; fi
+    install -m 600 "$candidate" "$file" || return 1
+    if ! declare -F configure_network_guard >/dev/null; then
+        source "$CORE_DIR/lib/hosts/fedora.sh" || return 1
+    fi
+    if ! DEPLOY_DIR="$CORE_DIR" configure_network_guard; then
+        if [[ -f "$backup" ]]; then install -m 600 "$backup" "$file"; else rm -f "$file"; fi
+        fail 'Could not apply add-on mail ingress settings.'
+    fi
+)
+
 write_homepage_integration() (
-    local candidate
+    local candidate boinc='{}' status_file="$DATA_DIR/cache/addons/den-plus-boinc-status.json"
     claim_integration || return 1
     candidate="$(mktemp)" || return 1
     trap 'rm -f "$candidate"' EXIT
+    if [[ "${BOINC_ENABLED:-no}" == yes && -f "$status_file" ]]; then
+        boinc="$(jq -ce 'if (.summary | type) == "string" then {summary} else error("Invalid BOINC status snapshot") end' "$status_file")" || return 1
+    fi
     jq -n --arg domain "$DOMAIN" --arg ai "$AI_ENABLED" --arg rag "${RAG_ENABLED:-no}" \
         --arg audio "$AUDIOBOOKS_ENABLED" --arg nas "${NAS_ENABLED:-no}" \
         --arg lamp "$LAMP_ENABLED" --arg mail "$INBUXA_ENABLED" --arg power "${NVIDIA_POWER_LIMIT_W:-}" \
-        --arg matrix "${MATRIX_ENABLED:-no}" '
+        --arg matrix "${MATRIX_ENABLED:-no}" --arg boinc_enabled "${BOINC_ENABLED:-no}" --argjson boinc "$boinc" '
         "https://git.scandinavianhacking.dedyn.io/The66Monkey/DEN-plus/src/branch/main/docs/" as $docs |
         {title:"DEN+ functions", features:[
             {label:"AI - Open WebUI", enabled:($ai == "yes"), url:("https://ai." + $domain + "/"),
@@ -43,7 +75,10 @@ write_homepage_integration() (
                 description:("Mail, calendar, contacts and files; administration: https://admin." + $domain + "/")},
             {label:"NVIDIA power policy", enabled:($power != ""), url:($docs + "ai.md"),
                 description:"Persistent GPU power limits; guide and CLI commands."}
-        ]}' > "$candidate" || return 1
+        ] + (if $boinc_enabled == "yes" then [
+            {label:"BOINC", enabled:true, url:("https://home." + $domain + "/boinc/"),
+                description:($boinc.summary // "Status not collected yet; open details after the first refresh.")}
+        ] else [] end)}' > "$candidate" || return 1
     install -m 600 "$candidate" "$CORE_DIR/private/home-addon.json" || return 1
     DEPLOY_DIR="$CORE_DIR" write_homepage
 )
@@ -75,7 +110,8 @@ write_compose_integration() {
         fi
         if [[ "$INBUXA_ENABLED" == yes ]]; then
             tail -n +2 "$PLUS_DIR/templates/compose.inbuxa.yml" |
-                sed -e "s/@SMTP_BIND_ADDRESS@/$SMTP_BIND_ADDRESS/g" \
+                sed -e "s/@DOMAIN@/$DOMAIN/g" \
+                    -e "s/@SMTP_BIND_ADDRESS@/$SMTP_BIND_ADDRESS/g" \
                     -e "s/@SMTP_PORT@/$SMTP_PORT/g" \
                     -e "s/@MAILBOX_BIND_ADDRESS@/$MAILBOX_BIND_ADDRESS/g" \
                     -e "s/@MAILBOX_SUBMISSION_PORT@/$MAILBOX_SUBMISSION_PORT/g" \
@@ -99,6 +135,7 @@ write_integration() (
     compose_candidate="$(mktemp)" || return 1
     write_compose_integration "$compose_candidate" || return 1
     install -m 600 "$compose_candidate" "$CORE_DIR/private/compose-addon.yml" || return 1
+    write_mail_ingress || return 1
     if [[ "$AUDIOBOOKS_ENABLED" == yes ]]; then
         printf '%s/media/.audiobooks-work\n' "$DATA_DIR" > "$CORE_DIR/private/backup-excludes" || return 1
     else
@@ -179,11 +216,23 @@ write_integration() (
     dnsmasq --test --conf-file="$candidate" || { rm -f "$candidate"; return 1; }
     install -m 600 "$candidate" "$CORE_DIR/private/dnsmasq.conf" || return 1
     rm -f "$candidate"
-    systemctl restart den-dns.service
+    systemctl restart den-dns.service || return 1
+    if [[ -f "$CORE_DIR/private/external-edge" && "$INBUXA_ENABLED" == yes ]]; then
+        install -m 700 "$PLUS_DIR/templates/inbuxa-edge-sync.sh" "$CORE_DIR/private/inbuxa-edge-sync" || return 1
+        candidate="$(mktemp)" || return 1
+        sed "s|@CORE_DIR@|$CORE_DIR|g" "$PLUS_DIR/templates/systemd/den-plus-inbuxa-edge.service" > "$candidate" || return 1
+        install -m 644 "$candidate" /etc/systemd/system/den-plus-inbuxa-edge.service || return 1
+        install -m 644 "$PLUS_DIR/templates/systemd/den-plus-inbuxa-edge.timer" /etc/systemd/system/den-plus-inbuxa-edge.timer || return 1
+        systemctl daemon-reload || return 1
+        systemctl enable --now den-plus-inbuxa-edge.timer || return 1
+    elif [[ -f /etc/systemd/system/den-plus-inbuxa-edge.timer ]]; then
+        systemctl disable --now den-plus-inbuxa-edge.timer || return 1
+    fi
 )
 
 plus_prepare() {
     configure_nvidia_power || return 1
+    boinc_prepare || return 1
     rag_prepare || return 1
     matrix_prepare || return 1
     if [[ "${NAS_ENABLED:-no}" == yes ]]; then
@@ -271,6 +320,7 @@ inbuxa_prepare() {
 plus_start() {
     nas_start || return 1
     rag_start || return 1
+    boinc_start || return 1
     if [[ "$AI_ENABLED" == yes ]]; then
         ai_start || return 1
         plus_compose up -d --wait --wait-timeout 900 openwebui || return 1
@@ -280,6 +330,7 @@ plus_start() {
 
 plus_stop() {
     nas_stop || return 1
+    boinc_stop || return 1
     audiobooks_stop || return 1
     if [[ "$AI_ENABLED" == yes || "${RAG_ENABLED:-no}" == yes || -f "$PLUS_DIR/private/rag.env" ]]; then
         plus_compose stop --timeout 120 || return 1
@@ -294,6 +345,7 @@ before_backup() {
     if [[ "$AUDIOBOOKS_ENABLED" == yes ]]; then units+=(den-audiobooks.timer den-audiobooks.service); fi
     if [[ "$AI_ENABLED" == yes ]]; then units+=(den-ai-ollama.service den-ai-router.service); fi
     if [[ "${NAS_ENABLED:-no}" == yes ]]; then units+=(den-plus-nas-check.timer); fi
+    if [[ "${BOINC_ENABLED:-no}" == yes ]]; then units+=(boinc-client.service den-plus-boinc-status.timer); fi
     install -d -m 700 "$DATA_DIR/cache/addons" || return 1
     : > "$file"
     for unit in "${units[@]}"; do
@@ -316,6 +368,7 @@ after_backup() {
         case "$unit" in
             den-ai-ollama.service|den-ai-router.service) systemctl start "$unit" || return 1 ;;
             den-audiobooks.timer|den-plus-nas-check.timer) systemctl start "$unit" || return 1 ;;
+            boinc-client.service|den-plus-boinc-status.timer) systemctl start "$unit" || return 1 ;;
             den-audiobooks.service) systemctl start --no-block "$unit" || return 1 ;;
             rag-search|rag-web)
                 plus_compose up -d --no-deps --force-recreate --wait --wait-timeout 300 "$unit" || return 1 ;;

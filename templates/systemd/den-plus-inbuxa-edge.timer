@@ -1,0 +1,10 @@
+[Unit]
+Description=Check DEN+ Inbuxa HTTPS edge connection
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+Unit=den-plus-inbuxa-edge.service
+
+[Install]
+WantedBy=timers.target

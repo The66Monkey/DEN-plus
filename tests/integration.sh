@@ -14,6 +14,7 @@ source "$ROOT/lib/rag.sh"
 source "$ROOT/lib/nas.sh"
 source "$ROOT/lib/audiobooks.sh"
 source "$ROOT/lib/matrix.sh"
+source "$ROOT/lib/boinc.sh"
 source "$ROOT/lib/integration.sh"
 TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
@@ -23,6 +24,8 @@ CORE_DIR="$TEMP/core"
 DEPLOY_DIR="$PLUS_DIR"
 CALLS="$TEMP/calls"
 mkdir -p "$DATA_DIR" "$PLUS_DIR/private" "$CORE_DIR/private" "$CORE_DIR/templates"
+mkdir -p "$CORE_DIR/lib/hosts"
+cp "$CORE_CHECKOUT/lib/hosts/fedora.sh" "$CORE_DIR/lib/hosts/fedora.sh"
 cp -a "$ROOT/templates" "$PLUS_DIR/"
 cp "$CORE_CHECKOUT/templates/merge-routes.jq" "$CORE_DIR/templates/"
 cp "$CORE_CHECKOUT/templates/home.html" "$CORE_DIR/templates/"
@@ -31,7 +34,7 @@ cp "$CORE_CHECKOUT/docs/images/mascot.png" "$CORE_DIR/docs/images/"
 read_settings "$CORE_CHECKOUT/config/example.env"
 read_plus_settings "$ROOT/config/example.env"
 [[ "$AI_ENABLED" == no && "$AUDIOBOOKS_ENABLED" == no && "$AUDIOBOOKS_DEVICE" == auto &&
-    "$LAMP_ENABLED" == yes && "$INBUXA_ENABLED" == yes ]]
+    "$LAMP_ENABLED" == yes && "$INBUXA_ENABLED" == yes && "$BOINC_ENABLED" == no ]]
 printf '\n' > "$TEMP/empty-settings"
 read_plus_settings "$TEMP/empty-settings"
 [[ "$LAMP_ENABLED" == yes && "$INBUXA_ENABLED" == yes ]]
@@ -47,7 +50,8 @@ for invalid in 'AI_ENABLED=maybe' 'AI_MODEL=bad model' 'DOMAIN=example.net' \
     'NAS_SHARE=media,guest' 'NAS_UID=012' 'NAS_GID=-1' \
     'AI_REMOTE_OLLAMA_URL=http://192.168.1.2:11434' 'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:65536' \
     'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:11435' 'AUDIOBOOKS_DEVICE=gpu' \
-    'LAMP_ENABLED=maybe' 'INBUXA_ENABLED=maybe' 'MATRIX_ENABLED=maybe' 'SMTP_BIND_ADDRESS=999.0.0.1' \
+    'LAMP_ENABLED=maybe' 'INBUXA_ENABLED=maybe' 'MATRIX_ENABLED=maybe' \
+    'BOINC_ENABLED=maybe' 'BOINC_RUSTICL_ENABLE=radeonsi;bad' 'SMTP_BIND_ADDRESS=999.0.0.1' \
     'SMTP_PORT=65536' 'INBUXA_SETUP_PORT=25' \
     'NVIDIA_POWER_LIMIT_W=5' 'NVIDIA_GPU_ID=invalid'; do
     printf '%s\n' "$invalid" > "$TEMP/settings"
@@ -166,6 +170,7 @@ grep -Fxq "core:$CORE_DIR:config --quiet" "$CALLS"
 [[ "$DEPLOY_DIR" == "$PLUS_DIR" ]]
 dnsmasq() { printf 'dns:%s\n' "$*" >> "$CALLS"; return "${FAIL_DNS:-0}"; }
 systemctl() { printf 'systemctl:%s\n' "$*" >> "$CALLS"; return 0; }
+configure_network_guard() { printf 'firewall:%s\n' "$DEPLOY_DIR" >> "$CALLS"; }
 chown() { printf 'chown:%s\n' "$*" >> "$CALLS"; return 0; }
 printf '{}\n' > "$CORE_DIR/private/routes-addon.json"
 if (claim_integration) >/dev/null 2>&1; then fail 'Overwrote unowned add-on integration.'; fi
@@ -174,6 +179,17 @@ write_integration
 grep -Fq "https://ai.$DOMAIN/" "$CORE_DIR/home/index.html"
 jq -e '.title == "DEN+ functions" and any(.features[]; .label == "AI - Open WebUI" and .enabled)' \
     "$CORE_DIR/private/home-addon.json" >/dev/null
+! grep -Fq BOINC "$CORE_DIR/home/index.html" || fail 'Disabled BOINC is advertised on the homepage.'
+BOINC_ENABLED=yes
+mkdir -p "$DATA_DIR/cache/addons"
+printf '{"summary":"Running | PrimeGrid | 12.50%% | GPU 100%%, 70 C, 128 W / 135 W cap"}\n' \
+    > "$DATA_DIR/cache/addons/den-plus-boinc-status.json"
+write_homepage_integration
+grep -Fq "https://home.$DOMAIN/boinc/" "$CORE_DIR/home/index.html"
+grep -Fq '12.50% | GPU 100%, 70 C, 128 W / 135 W cap' "$CORE_DIR/home/index.html"
+BOINC_ENABLED=no
+write_homepage_integration
+! grep -Fq BOINC "$CORE_DIR/home/index.html" || fail 'Disabled BOINC retained its homepage card.'
 ! grep -Fq "href=\"https://lamp.$DOMAIN/" "$CORE_DIR/home/index.html"
 grep -Fq 'Other features (not enabled)' "$CORE_DIR/home/index.html"
 jq -e '.http.routers.ai.middlewares == ["private","headers"] and .http.services.ai.loadBalancer.servers[0].url == "http://172.30.44.1:28413"' "$CORE_DIR/routes.json" >/dev/null
@@ -211,6 +227,22 @@ AUDIOBOOKS_ENABLED=yes
 LAMP_ENABLED=yes
 INBUXA_ENABLED=yes
 write_integration
+grep -Fxq "$LAN_IP $SMTP_PORT" "$CORE_DIR/private/ingress-addon.conf"
+grep -Fxq "$LAN_IP $MAILBOX_SUBMISSION_PORT" "$CORE_DIR/private/ingress-addon.conf"
+grep -Fxq "$LAN_IP $MAILBOX_IMAPS_PORT" "$CORE_DIR/private/ingress-addon.conf"
+grep -Fxq "firewall:$CORE_DIR" "$CALLS"
+SMTP_BIND_ADDRESS=192.168.50.42
+write_mail_ingress
+grep -Fxq "192.168.50.42 $SMTP_PORT" "$CORE_DIR/private/ingress-addon.conf"
+cp "$CORE_DIR/private/ingress-addon.conf" "$TEMP/previous-ingress"
+configure_network_guard() { return 1; }
+SMTP_PORT=2525
+if (write_mail_ingress) >"$TEMP/error" 2>&1; then fail 'Accepted firewall reload failure.'; fi
+cmp "$TEMP/previous-ingress" "$CORE_DIR/private/ingress-addon.conf"
+configure_network_guard() { printf 'firewall:%s\n' "$DEPLOY_DIR" >> "$CALLS"; }
+SMTP_BIND_ADDRESS=0.0.0.0
+SMTP_PORT=25
+write_mail_ingress
 ! jq -e '.http.routers.ai' "$CORE_DIR/routes.json" >/dev/null
 ! grep -Fq "href=\"https://ai.$DOMAIN/" "$CORE_DIR/home/index.html"
 grep -Fq "href=\"https://lamp.$DOMAIN/" "$CORE_DIR/home/index.html"
@@ -235,6 +267,8 @@ grep -Fq /mnt/audiobook-inbox "$CORE_DIR/private/compose-addon.yml"
 grep -Fxq "$DATA_DIR/media/.audiobooks-work" "$CORE_DIR/private/backup-excludes"
 LAMP_ENABLED=no
 INBUXA_ENABLED=no
+write_mail_ingress
+[[ ! -s "$CORE_DIR/private/ingress-addon.conf" ]]
 
 MODE=number
 core_compose() {

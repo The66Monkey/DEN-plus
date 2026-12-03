@@ -16,11 +16,15 @@ OLLAMA=active
 WEBUI=openwebui
 FAIL_STOP=no
 FAIL_RESUME=no
+BOINC_STATE=active
+BOINC_TIMER_STATE=active
 systemctl() {
     printf 'systemctl:%s\n' "$*" >> "$CALLS"
     case "$*" in
         'is-active den-audiobooks.timer') echo active ;;
         'is-active den-plus-nas-check.timer') echo active ;;
+        'is-active boinc-client.service') echo "$BOINC_STATE"; [[ "$BOINC_STATE" == active ]] ;;
+        'is-active den-plus-boinc-status.timer') echo "$BOINC_TIMER_STATE"; [[ "$BOINC_TIMER_STATE" == active ]] ;;
         'is-active den-audiobooks.service') echo "$WORKER"; [[ "$WORKER" == active ]] ;;
         'is-active den-ai-ollama.service') echo "$OLLAMA"; [[ "$OLLAMA" == active ]] ;;
         'is-active den-ai-router.service') echo "$OLLAMA"; [[ "$OLLAMA" == active ]] ;;
@@ -81,4 +85,19 @@ grep -Fxq den-plus-nas-check.timer "$STATE"
 after_backup
 grep -Fxq 'systemctl:start den-plus-nas-check.timer' "$CALLS"
 [[ ! -e "$STATE" ]]
+BOINC_ENABLED=yes
+before_backup
+grep -Fxq boinc-client.service "$STATE"
+grep -Fxq den-plus-boinc-status.timer "$STATE"
+after_backup
+grep -Fxq 'systemctl:start boinc-client.service' "$CALLS"
+grep -Fxq 'systemctl:start den-plus-boinc-status.timer' "$CALLS"
+[[ ! -e "$STATE" ]]
+BOINC_STATE=inactive
+BOINC_TIMER_STATE=inactive
+: > "$CALLS"
+before_backup
+after_backup
+! grep -Fxq 'systemctl:start boinc-client.service' "$CALLS"
+! grep -Fxq 'systemctl:start den-plus-boinc-status.timer' "$CALLS"
 printf 'DEN+ prior-state restoration, failed pause/resume and stale-state checks passed.\n'

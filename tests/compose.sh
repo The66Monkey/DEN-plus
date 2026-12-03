@@ -61,6 +61,7 @@ docker compose --project-name den --env-file "$PLUS_DIR/.env" \
 jq -e '.services.lamp.image == "php:8.3-apache" and
     .services["inbuxa-mail"].image == "registry.coffeylabs.org/inbuxa/inbuxa-server:latest" and
     .services["inbuxa-admin"].image == "registry.coffeylabs.org/inbuxa/inbuxa-admin:latest" and
+    .services["inbuxa-admin"].healthcheck.test == ["CMD","wget","-q","--spider","http://127.0.0.1:8080/"] and
     .services["inbuxa-webmail"].image == "registry.coffeylabs.org/inbuxa/inbuxa-webmail:latest" and
     (.services["inbuxa-mail"].ports | any(.[]; if type == "string" then contains(":25:25") else .target == 25 and .published == "25" end)) and
     (.services["inbuxa-mail"].ports | any(.[]; if type == "string" then contains(":465:465") else .target == 465 and .published == "465" end)) and

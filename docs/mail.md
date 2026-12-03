@@ -53,6 +53,11 @@ v2 only from `172.31.254.2`. This matches inbuxa's documented nginx
 The server needs its own certificate for mail protocols and its public HTTPS
 listener. Traefik terminates TLS for the admin and webmail containers.
 
+On installations with the independent DEN edge, `den-plus-inbuxa-edge.timer`
+checks its connection to the isolated mail proxy network every 30 seconds.
+After an edge recreation, mail HTTPS may be unavailable until the next check.
+Check failures with `journalctl -u den-plus-inbuxa-edge.service`.
+
 ## DNS, ports and delivery
 
 Publish DNS-only A records for `mx.<DOMAIN>`, `admin.<DOMAIN>` and
@@ -61,7 +66,10 @@ still requires the DEN+ private middleware, so use the LAN or VPN to access
 it. Keep `autoconfig`, `autodiscover`, `mta-sts` and `ua-auto-config` pointed at
 `mx.<DOMAIN>`. Publish the MX record and the SPF, DKIM and DMARC values shown
 by inbuxa Admin; merge them with existing records rather than adding duplicate
-SPF records.
+SPF records. With manual DNS management, publish new DKIM selectors when
+inbuxa rotates its keys and retain the old selectors during the transition.
+The `mta-sts.<DOMAIN>` HTTPS certificate must cover that hostname as well as
+the mail host.
 
 DEN+ publishes TCP 25 (SMTP), 465 (authenticated submission) and 993 (IMAPS)
 on the configured bind addresses. Change `SMTP_PORT`, `SMTP_BIND_ADDRESS`,
@@ -70,6 +78,10 @@ the private settings to use different host bindings. The first-run port is
 always loopback-only. Forward public TCP 25 and 443 to DEN; forward 465 and 993
 only when remote mail clients need them. Residential providers may block TCP
 25, and reverse DNS (PTR) is controlled by the public-address owner.
+
+DEN+ setup adds the configured mail bindings to DEN's network guard. An
+independent edge also needs the reconnection timer described above. After
+changing mail bindings, run `sudo den-plus setup` and `sudo den start`.
 
 Configure clients with `mx.<DOMAIN>`, IMAP port 993 using SSL/TLS, and SMTP
 port 465 using SSL/TLS and mailbox authentication. Verify inbound delivery,

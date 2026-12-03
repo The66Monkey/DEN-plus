@@ -1,0 +1,7 @@
+[Unit]
+Description=Restore DEN+ Inbuxa connection to the independent HTTPS edge
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=@CORE_DIR@/private/inbuxa-edge-sync

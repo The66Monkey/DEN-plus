@@ -31,6 +31,10 @@ existing Jellyfin/Nextcloud interfaces. This never enables a disabled feature.
 retry checks. NAS outages never fail core health; no additional database/platform
 is installed.
 
+[Optional BOINC](boinc.md) is disabled by default. Explicit setup installs the
+client and adds a timestamped homepage summary with a read-only detail page.
+Existing projects, computing preferences and GPU power policies are preserved.
+
 ## Backups
 
 See [secondary-disk model/cache storage](ai.md#secondary-disk-models-and-caches)
