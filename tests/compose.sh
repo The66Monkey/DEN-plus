@@ -102,4 +102,21 @@ docker compose --project-name den --env-file "$PLUS_DIR/.env" \
 jq -e '.services["torrent-vpn"].ports[0].host_ip == "127.0.0.1" and
     .services["torrent-vpn"].ports[0].published == "28415" and
     .services["torrent-vpn"].environment.FIREWALL_INPUT_PORTS == "18427,28415"' "$TEMP/egress.json" >/dev/null
+VIDBEE_ENABLED=yes
+QBITTORRENT_VPN_ENABLED=no
+plus_compose config --format json > "$TEMP/vidbee-direct.json"
+jq -e '.services["vidbee-api"].network_mode == "host" and
+    .services["vidbee-api"].environment.VIDBEE_API_HOST == "127.0.0.1" and
+    any(.services["vidbee-api"].volumes[]; .source == "/srv/den/downloads/complete" and .target == "/data/downloads") and
+    .services["vidbee-web"].environment.VIDBEE_API_URL_INTERNAL == "http://127.0.0.1:28416"' "$TEMP/vidbee-direct.json" >/dev/null
+QBITTORRENT_VPN_ENABLED=yes
+plus_compose config --format json > "$TEMP/vidbee-vpn.json"
+jq -e '.services["vidbee-api"].network_mode == "container:den-torrent-vpn-1" and
+    .services["vidbee-api"].environment.VIDBEE_API_HOST == "0.0.0.0" and
+    any(.services["vidbee-api"].volumes[]; .target == "/etc/resolv.conf" and .read_only)' "$TEMP/vidbee-vpn.json" >/dev/null
+write_compose_integration "$TEMP/vidbee-egress.yml"
+docker compose --project-name den --env-file "$PLUS_DIR/.env" \
+    -f "$TEMP/base.yml" -f "$TEMP/vidbee-egress.yml" config --format json > "$TEMP/vidbee-egress.json"
+jq -e '.services["torrent-vpn"].environment.FIREWALL_INPUT_PORTS == "18427,28415,28416" and
+    any(.services["torrent-vpn"].ports[]; .host_ip == "127.0.0.1" and .published == "28416")' "$TEMP/vidbee-egress.json" >/dev/null
 printf 'DEN+ Compose services, isolated mail routing and model providers passed.\n'

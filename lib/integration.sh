@@ -5,12 +5,12 @@ claim_integration() {
     [[ ! -L "$marker" ]] || fail 'DEN+ ownership marker cannot be a symlink.'
     if [[ -f "$marker" ]]; then
         [[ "$(cat "$marker")" == "$PLUS_DIR" ]] || fail 'DEN+ integration belongs to another deployment.'
-        for file in addon-hook compose-addon.yml routes-addon.json dns-addon.conf backup-excludes home-addon.json ingress-addon.conf; do
+        for file in addon-hook addon-vpn-hook compose-addon.yml routes-addon.json dns-addon.conf backup-excludes home-addon.json ingress-addon.conf; do
             [[ ! -L "$CORE_DIR/private/$file" ]] || fail "DEN+ integration $file cannot be a symlink."
         done
         return 0
     fi
-    for file in addon-hook compose-addon.yml routes-addon.json dns-addon.conf backup-excludes home-addon.json ingress-addon.conf; do
+    for file in addon-hook addon-vpn-hook compose-addon.yml routes-addon.json dns-addon.conf backup-excludes home-addon.json ingress-addon.conf; do
         [[ ! -e "$CORE_DIR/private/$file" && ! -L "$CORE_DIR/private/$file" ]] || fail "Existing $file needs explicit integration; DEN+ will not overwrite it."
     done
     printf '%s\n' "$PLUS_DIR" > "$marker"
@@ -56,7 +56,7 @@ write_homepage_integration() (
     jq -n --arg domain "$DOMAIN" --arg ai "$AI_ENABLED" --arg rag "${RAG_ENABLED:-no}" \
         --arg audio "$AUDIOBOOKS_ENABLED" --arg nas "${NAS_ENABLED:-no}" \
         --arg lamp "$LAMP_ENABLED" --arg mail "$INBUXA_ENABLED" --arg power "${NVIDIA_POWER_LIMIT_W:-}" \
-        --arg matrix "${MATRIX_ENABLED:-no}" --arg boinc_enabled "${BOINC_ENABLED:-no}" --argjson boinc "$boinc" '
+        --arg matrix "${MATRIX_ENABLED:-no}" --arg vidbee "${VIDBEE_ENABLED:-no}" --arg boinc_enabled "${BOINC_ENABLED:-no}" --argjson boinc "$boinc" '
         "https://git.scandinavianhacking.dedyn.io/The66Monkey/DEN-plus/src/branch/main/docs/" as $docs |
         {title:"DEN+ functions", features:[
             {label:"AI - Open WebUI", enabled:($ai == "yes"), url:("https://ai." + $domain + "/"),
@@ -71,6 +71,8 @@ write_homepage_integration() (
                 description:"Private PHP/Apache website."},
             {label:"Matrix - Element", enabled:($matrix == "yes"), url:("https://matrix." + $domain + "/"),
                 description:"Chat and bridged email."},
+            {label:"VidBee", enabled:($vidbee == "yes"), url:("https://vidbee." + $domain + "/"),
+                description:"Download video and audio."},
             {label:"Inbuxa mail", enabled:($mail == "yes"), url:("https://webmail." + $domain + "/"),
                 description:("Mail, calendar, contacts and files; administration: https://admin." + $domain + "/")},
             {label:"NVIDIA power policy", enabled:($power != ""), url:($docs + "ai.md"),
@@ -86,7 +88,8 @@ write_homepage_integration() (
 write_compose_integration() {
     local destination="$1"
     if [[ "$AUDIOBOOKS_ENABLED" != yes && "$LAMP_ENABLED" != yes && "$INBUXA_ENABLED" != yes &&
-        "${RAG_WEB_ENABLED:-no}" != yes && "${NAS_ENABLED:-no}" != yes && "${MATRIX_ENABLED:-no}" != yes ]]; then
+        "${RAG_WEB_ENABLED:-no}" != yes && "${NAS_ENABLED:-no}" != yes && "${MATRIX_ENABLED:-no}" != yes &&
+        ! ( "${VIDBEE_ENABLED:-no}" == yes && "${QBITTORRENT_VPN_ENABLED:-no}" == yes ) ]]; then
         printf 'services: {}\n' > "$destination"
         return
     fi
@@ -102,8 +105,16 @@ write_compose_integration() {
             tail -n +2 "$PLUS_DIR/templates/compose.matrix.yml" |
                 sed "s|@PLUS_DIR@|$PLUS_DIR|g" || return 1
         fi
-        if [[ "${RAG_WEB_ENABLED:-no}" == yes ]]; then
+        if [[ "${RAG_WEB_ENABLED:-no}" == yes &&
+            ( "${VIDBEE_ENABLED:-no}" != yes || "${QBITTORRENT_VPN_ENABLED:-no}" != yes ) ]]; then
             tail -n +2 "$PLUS_DIR/templates/compose.rag-egress.yml" || return 1
+        elif [[ "${VIDBEE_ENABLED:-no}" == yes && "${QBITTORRENT_VPN_ENABLED:-no}" == yes ]]; then
+            printf '  torrent-vpn:\n    environment:\n      FIREWALL_INPUT_PORTS: '\''18427'
+            [[ "${RAG_WEB_ENABLED:-no}" != yes ]] || printf ',28415'
+            [[ "${VIDBEE_ENABLED:-no}" != yes || "${QBITTORRENT_VPN_ENABLED:-no}" != yes ]] || printf ',28416'
+            printf "'\n    ports:\n"
+            [[ "${RAG_WEB_ENABLED:-no}" != yes ]] || printf "      - '127.0.0.1:28415:28415'\n"
+            [[ "${VIDBEE_ENABLED:-no}" != yes || "${QBITTORRENT_VPN_ENABLED:-no}" != yes ]] || printf "      - '127.0.0.1:28416:28416'\n"
         fi
         if [[ "${NAS_ENABLED:-no}" == yes ]]; then
             tail -n +2 "$PLUS_DIR/templates/compose.nas.yml" || return 1
@@ -130,6 +141,7 @@ write_integration() (
     local candidate='' compose_candidate='' hostname
     trap '[[ -z "$candidate" ]] || rm -f "$candidate"; [[ -z "$compose_candidate" ]] || rm -f "$compose_candidate"' EXIT
     claim_integration || return 1
+    if [[ "${VIDBEE_ENABLED:-no}" == yes ]]; then vidbee_require_core || return 1; fi
     inbuxa_prepare || return 1
     candidate="$(mktemp)" || return 1
     compose_candidate="$(mktemp)" || return 1
@@ -142,7 +154,7 @@ write_integration() (
         : > "$CORE_DIR/private/backup-excludes"
     fi
     jq -n --arg ai "$AI_ENABLED" --arg lamp "$LAMP_ENABLED" --arg inbuxa "$INBUXA_ENABLED" \
-        --arg matrix "${MATRIX_ENABLED:-no}" --arg domain "$DOMAIN" '
+        --arg matrix "${MATRIX_ENABLED:-no}" --arg vidbee "${VIDBEE_ENABLED:-no}" --arg domain "$DOMAIN" '
         {
             http: (
                 {
@@ -151,6 +163,10 @@ write_integration() (
                             service: "ai", middlewares: ["private","headers"], tls: {certResolver:"home"}}} else {} end) +
                         (if $lamp == "yes" then {lamp: {rule: ("Host(`lamp." + $domain + "`)"), entryPoints: ["websecure"],
                             service: "lamp", middlewares: ["private","headers"], tls: {certResolver:"home"}}} else {} end) +
+                        (if $vidbee == "yes" then {vidbee: {rule: ("Host(`vidbee." + $domain +
+                            "`) && (!HeaderRegexp(`Origin`, `.+`) || Header(`Origin`, `https://vidbee." + $domain +
+                            "`)) && (!HeaderRegexp(`Sec-Fetch-Site`, `^(cross-site|same-site)$`) || (Method(`GET`) && Path(`/`)))"), entryPoints: ["websecure"],
+                            service: "vidbee", middlewares: ["private","headers"], tls: {certResolver:"home"}}} else {} end) +
                         (if $matrix == "yes" then {
                             "matrix-web": {rule: ("Host(`matrix." + $domain + "`)"), entryPoints: ["websecure"],
                                 service: "matrix-web", middlewares: ["private","headers"], tls: {certResolver:"home"}},
@@ -168,6 +184,7 @@ write_integration() (
                     services: (
                         (if $ai == "yes" then {ai: {loadBalancer: {servers:[{url:"http://172.30.44.1:28413"}]}}} else {} end) +
                         (if $lamp == "yes" then {lamp: {loadBalancer: {servers:[{url:"http://lamp:80"}]}}} else {} end) +
+                        (if $vidbee == "yes" then {vidbee: {loadBalancer: {servers:[{url:"http://172.30.44.1:28417"}]}}} else {} end) +
                         (if $matrix == "yes" then {
                             "matrix-web": {loadBalancer: {servers:[{url:"http://matrix-element:80"}]}},
                             "matrix-api": {loadBalancer: {servers:[{url:"http://matrix-synapse:8008"}]}}
@@ -204,6 +221,15 @@ write_integration() (
     if [[ "$AI_ENABLED" == yes ]]; then
         printf 'host-record=ai.%s,%s\n' "$DOMAIN" "$LAN_IP" >> "$CORE_DIR/private/dns-addon.conf" || return 1
     fi
+    if [[ "${VIDBEE_ENABLED:-no}" == yes ]]; then
+        printf 'host-record=vidbee.%s,%s\n' "$DOMAIN" "$LAN_IP" >> "$CORE_DIR/private/dns-addon.conf" || return 1
+        install -m 600 "$PLUS_DIR/templates/addon-vpn-hook.sh" "$CORE_DIR/private/addon-vpn-hook" || return 1
+    elif [[ -f "$CORE_DIR/private/addon-vpn-hook" ]]; then
+        if [[ -f "$PLUS_DIR/private/vidbee-installed" ]]; then
+            plus_compose stop --timeout 120 vidbee-web vidbee-api || return 1
+        fi
+        rm "$CORE_DIR/private/addon-vpn-hook" || return 1
+    fi
     if [[ "${MATRIX_ENABLED:-no}" == yes ]]; then
         printf 'host-record=matrix.%s,%s\n' "$DOMAIN" "$LAN_IP" >> "$CORE_DIR/private/dns-addon.conf" || return 1
     fi
@@ -231,6 +257,7 @@ write_integration() (
 )
 
 plus_prepare() {
+    vidbee_prepare || return 1
     configure_nvidia_power || return 1
     boinc_prepare || return 1
     rag_prepare || return 1
@@ -320,6 +347,7 @@ inbuxa_prepare() {
 plus_start() {
     nas_start || return 1
     rag_start || return 1
+    vidbee_start || return 1
     boinc_start || return 1
     if [[ "$AI_ENABLED" == yes ]]; then
         ai_start || return 1
@@ -332,7 +360,8 @@ plus_stop() {
     nas_stop || return 1
     boinc_stop || return 1
     audiobooks_stop || return 1
-    if [[ "$AI_ENABLED" == yes || "${RAG_ENABLED:-no}" == yes || -f "$PLUS_DIR/private/rag.env" ]]; then
+    if [[ "$AI_ENABLED" == yes || "${RAG_ENABLED:-no}" == yes || -f "$PLUS_DIR/private/rag.env" ||
+        "${VIDBEE_ENABLED:-no}" == yes || -f "$PLUS_DIR/private/vidbee-installed" ]]; then
         plus_compose stop --timeout 120 || return 1
     fi
     ai_stop
@@ -352,9 +381,9 @@ before_backup() {
         state="$(systemctl is-active "$unit")" || [[ "$state" == inactive || "$state" == failed || "$state" == activating ]] || return 1
         case "$state" in active|activating) printf '%s\n' "$unit" >> "$file" ;; esac
     done
-    if [[ "$AI_ENABLED" == yes || "${RAG_ENABLED:-no}" == yes ]]; then
+    if [[ "$AI_ENABLED" == yes || "${RAG_ENABLED:-no}" == yes || "${VIDBEE_ENABLED:-no}" == yes ]]; then
         state="$(plus_compose ps --status running --services)" || return 1
-        for unit in rag-db rag-search rag-web rag openwebui; do
+        for unit in rag-db rag-search rag-web rag openwebui vidbee-api vidbee-web; do
             if grep -Fxq "$unit" <<< "$state"; then printf '%s\n' "$unit" >> "$file"; fi
         done
     fi
@@ -370,7 +399,7 @@ after_backup() {
             den-audiobooks.timer|den-plus-nas-check.timer) systemctl start "$unit" || return 1 ;;
             boinc-client.service|den-plus-boinc-status.timer) systemctl start "$unit" || return 1 ;;
             den-audiobooks.service) systemctl start --no-block "$unit" || return 1 ;;
-            rag-search|rag-web)
+            rag-search|rag-web|vidbee-api|vidbee-web)
                 plus_compose up -d --no-deps --force-recreate --wait --wait-timeout 300 "$unit" || return 1 ;;
             openwebui|rag-db|rag)
                 plus_compose start --wait --wait-timeout 900 "$unit" || return 1 ;;

@@ -48,6 +48,7 @@ rag_configure_egress() {
     [[ "${RAG_WEB_ENABLED:-no}" == yes ]] || return 0
     local running
     running="$(core_compose ps --status running --services)" || return 1
+    if [[ "${VIDBEE_ENABLED:-no}" == yes ]]; then vidbee_vpn_before || return 1; fi
     core_compose stop --timeout 120 qbittorrent || return 1
     core_compose up -d --no-deps --force-recreate --wait --wait-timeout 300 torrent-vpn || return 1
     if grep -Fxq qbittorrent <<< "$running"; then
@@ -55,6 +56,7 @@ rag_configure_egress() {
     else
         core_compose create --no-deps --force-recreate qbittorrent || return 1
     fi
+    if [[ "${VIDBEE_ENABLED:-no}" == yes ]]; then vidbee_vpn_after || return 1; fi
 }
 
 rag_setup() {

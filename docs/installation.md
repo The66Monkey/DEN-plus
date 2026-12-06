@@ -26,6 +26,7 @@ AUDIOBOOKS_VOICE=af_heart
 AUDIOBOOKS_LANG=en-us
 AUDIOBOOKS_DEVICE=auto
 MATRIX_ENABLED=no
+VIDBEE_ENABLED=no
 LAMP_ENABLED=yes
 INBUXA_ENABLED=yes
 SMTP_BIND_ADDRESS=0.0.0.0
@@ -45,6 +46,7 @@ mailbox ports bind to the configured IPv4 addresses. Read the [LAMP](lamp.md)
 and [mail](mail.md)
 guides before enabling them.
 For the optional Matrix and Matrimail pilot, see [Matrix email](matrix.md).
+For optional video downloads, see [VidBee](vidbee.md).
 
 Run `sudo bash install.sh /path/to/den-plus.env`. The settings/deployment land
 under `/srv/den/plus/deployment`, root-private and covered by core backups.

@@ -77,6 +77,14 @@ done
 for service in rag-search rag-web; do
     grep -Fxq "compose:up -d --no-deps --force-recreate --wait --wait-timeout 300 $service" "$CALLS"
 done
+VIDBEE_ENABLED=yes
+WEBUI=$'vidbee-api\nvidbee-web'
+: > "$CALLS"
+before_backup
+after_backup
+for service in vidbee-api vidbee-web; do
+    grep -Fxq "compose:up -d --no-deps --force-recreate --wait --wait-timeout 300 $service" "$CALLS"
+done
 NAS_ENABLED=yes
 WORKER=inactive
 : > "$CALLS"

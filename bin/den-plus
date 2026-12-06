@@ -28,7 +28,10 @@ EOF
     exit 0
 fi
 [[ "$EUID" == 0 ]] || { echo 'Run DEN+ with sudo.' >&2; exit 1; }
-[[ $# == 0 ]] || { echo 'This command takes no arguments.' >&2; exit 1; }
+case "$ACTION" in
+    hook-vpn-before) [[ $# == 1 && "$1" =~ ^(wait|off|import)$ ]] || { echo 'Invalid VPN change action.' >&2; exit 1; } ;;
+    *) [[ $# == 0 ]] || { echo 'This command takes no arguments.' >&2; exit 1; } ;;
+esac
 umask 077
 source "$ROOT/lib/core.sh"
 DATA_DIR=/srv/den
@@ -46,9 +49,10 @@ source "$ROOT/lib/nas.sh"
 source "$ROOT/lib/audiobooks.sh"
 source "$ROOT/lib/matrix.sh"
 source "$ROOT/lib/boinc.sh"
+source "$ROOT/lib/vidbee.sh"
 source "$ROOT/lib/integration.sh"
 case "$ACTION" in
-    hook-prepare|hook-start|hook-stop|hook-check|hook-before-backup|hook-after-backup) ;;
+    hook-prepare|hook-start|hook-stop|hook-check|hook-before-backup|hook-after-backup|hook-vpn-before|hook-vpn-prepare|hook-vpn-after) ;;
     *)
         exec 9>/run/lock/den.lock
         flock -n 9 || fail 'Another DEN/DEN+ operation is running.'
@@ -65,15 +69,25 @@ case "$ACTION" in
         ;;
     start|hook-start) plus_start ;;
     stop|hook-stop) plus_stop ;;
-    hook-prepare) plus_prepare ;;
+    hook-prepare)
+        plus_prepare
+        if [[ "$VIDBEE_ENABLED" == yes ]]; then vidbee_vpn_prepare; fi
+        ;;
     check|hook-check)
         ai_health_check
         rag_health_check
         if [[ "$AI_ENABLED" == yes ]]; then plus_compose exec -T openwebui curl -fsS http://172.30.44.1:28413/health >/dev/null; fi
+        if [[ "$VIDBEE_ENABLED" == yes ]]; then
+            plus_compose exec -T vidbee-api wget -q --spider http://127.0.0.1:28416/health || fail 'VidBee API is unavailable.'
+            plus_compose exec -T vidbee-web wget -q --spider http://172.30.44.1:28417/ || fail 'VidBee web interface is unavailable.'
+        fi
         audiobooks_health_check
         ;;
     hook-before-backup) before_backup ;;
     hook-after-backup|resume-backup) after_backup ;;
+    hook-vpn-before) vidbee_vpn_before "$1" ;;
+    hook-vpn-prepare) vidbee_vpn_prepare ;;
+    hook-vpn-after) vidbee_vpn_after ;;
     ai-setup) write_integration; ai_setup ;;
     ai-status) ai_status ;;
     rag-setup) rag_prepare; write_integration; rag_setup ;;

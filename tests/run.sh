@@ -10,6 +10,7 @@ bash tests/backup.sh
 bash tests/nas.sh
 bash tests/boinc.sh
 bash tests/rag-lifecycle.sh
+bash tests/vidbee.sh
 bash tests/compose.sh
 bash tests/import-models.sh
 python3 tests/audiobooks.py

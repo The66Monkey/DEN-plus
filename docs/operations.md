@@ -35,6 +35,9 @@ is installed.
 client and adds a timestamped homepage summary with a read-only detail page.
 Existing projects, computing preferences and GPU power policies are preserved.
 
+[Optional VidBee](vidbee.md) uses the completed downloads folder and follows
+the core torrent VPN setting.
+
 ## Backups
 
 See [secondary-disk model/cache storage](ai.md#secondary-disk-models-and-caches)

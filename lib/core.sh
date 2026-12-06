@@ -22,6 +22,7 @@ read_plus_settings() {
     AUDIOBOOKS_LANG=en-us
     AUDIOBOOKS_DEVICE=auto
     MATRIX_ENABLED=no
+    VIDBEE_ENABLED=no
     BOINC_ENABLED=no
     BOINC_RUSTICL_ENABLE=
     LAMP_ENABLED=yes
@@ -40,7 +41,7 @@ read_plus_settings() {
         [[ "$line" == *=* ]] || fail 'Use unquoted KEY=value lines in DEN+ settings.'
         key="${line%%=*}"; value="${line#*=}"
         case "$key" in
-            AI_ENABLED|AI_MODEL|AI_REMOTE_OLLAMA_URL|RAG_ENABLED|RAG_WEB_ENABLED|NAS_ENABLED|NAS_SERVER|NAS_SHARE|NAS_UID|NAS_GID|AUDIOBOOKS_ENABLED|AUDIOBOOKS_USER|AUDIOBOOKS_VOICE|AUDIOBOOKS_LANG|AUDIOBOOKS_DEVICE|MATRIX_ENABLED|BOINC_ENABLED|BOINC_RUSTICL_ENABLE|LAMP_ENABLED|INBUXA_ENABLED|SMTP_BIND_ADDRESS|SMTP_PORT|MAILBOX_BIND_ADDRESS|MAILBOX_SUBMISSION_PORT|MAILBOX_IMAPS_PORT|INBUXA_SETUP_PORT|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) ;;
+            AI_ENABLED|AI_MODEL|AI_REMOTE_OLLAMA_URL|RAG_ENABLED|RAG_WEB_ENABLED|NAS_ENABLED|NAS_SERVER|NAS_SHARE|NAS_UID|NAS_GID|AUDIOBOOKS_ENABLED|AUDIOBOOKS_USER|AUDIOBOOKS_VOICE|AUDIOBOOKS_LANG|AUDIOBOOKS_DEVICE|MATRIX_ENABLED|VIDBEE_ENABLED|BOINC_ENABLED|BOINC_RUSTICL_ENABLE|LAMP_ENABLED|INBUXA_ENABLED|SMTP_BIND_ADDRESS|SMTP_PORT|MAILBOX_BIND_ADDRESS|MAILBOX_SUBMISSION_PORT|MAILBOX_IMAPS_PORT|INBUXA_SETUP_PORT|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) ;;
             *) fail "Unknown DEN+ setting: $key" ;;
         esac
         [[ ! -v "seen[$key]" ]] || fail "Duplicate DEN+ setting: $key"
@@ -50,7 +51,7 @@ read_plus_settings() {
     [[ "$AI_ENABLED" =~ ^(yes|no)$ && "$AUDIOBOOKS_ENABLED" =~ ^(yes|no)$ &&
         "$LAMP_ENABLED" =~ ^(yes|no)$ && "$INBUXA_ENABLED" =~ ^(yes|no)$ &&
         "$RAG_ENABLED" =~ ^(yes|no)$ && "$RAG_WEB_ENABLED" =~ ^(yes|no)$ &&
-        "$NAS_ENABLED" =~ ^(yes|no)$ && "$MATRIX_ENABLED" =~ ^(yes|no)$ &&
+        "$NAS_ENABLED" =~ ^(yes|no)$ && "$MATRIX_ENABLED" =~ ^(yes|no)$ && "$VIDBEE_ENABLED" =~ ^(yes|no)$ &&
         "$BOINC_ENABLED" =~ ^(yes|no)$ ]] || fail 'Feature switches must be yes or no.'
     [[ -z "$BOINC_RUSTICL_ENABLE" || "$BOINC_RUSTICL_ENABLE" == radeonsi ]] ||
         fail 'BOINC_RUSTICL_ENABLE must be empty or radeonsi.'
@@ -117,6 +118,12 @@ plus_compose() {
     fi
     if [[ "${RAG_WEB_ENABLED:-no}" == yes || -f "$PLUS_DIR/private/rag-searxng.yml" ]]; then
         files+=(-f "$PLUS_DIR/templates/compose.rag-web.yml")
+    fi
+    if [[ "${VIDBEE_ENABLED:-no}" == yes || -f "$PLUS_DIR/private/vidbee-installed" ]]; then
+        files+=(-f "$PLUS_DIR/templates/compose.vidbee.yml")
+        if [[ "${QBITTORRENT_VPN_ENABLED:-no}" == yes ]]; then
+            files+=(-f "$PLUS_DIR/templates/compose.vidbee-vpn.yml")
+        fi
     fi
     env -i PATH="$PATH" HOME="${HOME:-/root}" docker compose \
         --project-name den-plus --project-directory "$PLUS_DIR" \

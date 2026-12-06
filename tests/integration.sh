@@ -15,6 +15,7 @@ source "$ROOT/lib/nas.sh"
 source "$ROOT/lib/audiobooks.sh"
 source "$ROOT/lib/matrix.sh"
 source "$ROOT/lib/boinc.sh"
+source "$ROOT/lib/vidbee.sh"
 source "$ROOT/lib/integration.sh"
 TEMP="$(mktemp -d)"
 trap 'rm -rf "$TEMP"' EXIT
@@ -26,6 +27,7 @@ CALLS="$TEMP/calls"
 mkdir -p "$DATA_DIR" "$PLUS_DIR/private" "$CORE_DIR/private" "$CORE_DIR/templates"
 mkdir -p "$CORE_DIR/lib/hosts"
 cp "$CORE_CHECKOUT/lib/hosts/fedora.sh" "$CORE_DIR/lib/hosts/fedora.sh"
+cp "$CORE_CHECKOUT/lib/torrent-vpn.sh" "$CORE_DIR/lib/torrent-vpn.sh"
 cp -a "$ROOT/templates" "$PLUS_DIR/"
 cp "$CORE_CHECKOUT/templates/merge-routes.jq" "$CORE_DIR/templates/"
 cp "$CORE_CHECKOUT/templates/home.html" "$CORE_DIR/templates/"
@@ -50,7 +52,7 @@ for invalid in 'AI_ENABLED=maybe' 'AI_MODEL=bad model' 'DOMAIN=example.net' \
     'NAS_SHARE=media,guest' 'NAS_UID=012' 'NAS_GID=-1' \
     'AI_REMOTE_OLLAMA_URL=http://192.168.1.2:11434' 'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:65536' \
     'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:11435' 'AUDIOBOOKS_DEVICE=gpu' \
-    'LAMP_ENABLED=maybe' 'INBUXA_ENABLED=maybe' 'MATRIX_ENABLED=maybe' \
+    'LAMP_ENABLED=maybe' 'INBUXA_ENABLED=maybe' 'MATRIX_ENABLED=maybe' 'VIDBEE_ENABLED=maybe' \
     'BOINC_ENABLED=maybe' 'BOINC_RUSTICL_ENABLE=radeonsi;bad' 'SMTP_BIND_ADDRESS=999.0.0.1' \
     'SMTP_PORT=65536' 'INBUXA_SETUP_PORT=25' \
     'NVIDIA_POWER_LIMIT_W=5' 'NVIDIA_GPU_ID=invalid'; do
@@ -214,6 +216,25 @@ fi
 if grep -Fq 'matrix-matrimail:' "$CORE_DIR/private/compose-addon.yml"; then
     fail 'Disabled Matrix is still in the core Compose project.'
 fi
+VIDBEE_ENABLED=yes
+mv "$CORE_DIR/lib/torrent-vpn.sh" "$TEMP/torrent-vpn.sh"
+if (write_integration) >"$TEMP/error" 2>&1; then fail 'Enabled VidBee without core VPN hooks.'; fi
+grep -Fq 'requires a core DEN release with add-on VPN change hooks' "$TEMP/error"
+mv "$TEMP/torrent-vpn.sh" "$CORE_DIR/lib/torrent-vpn.sh"
+write_integration
+jq -e '.http.routers.vidbee.middlewares == ["private","headers"] and
+    (.http.routers.vidbee.rule | contains("HeaderRegexp(`Origin`, `.+`)")) and
+    (.http.routers.vidbee.rule | contains("Header(`Origin`, `https://vidbee." + $domain + "`)")) and
+    (.http.routers.vidbee.rule | contains("HeaderRegexp(`Sec-Fetch-Site`, `^(cross-site|same-site)$`)")) and
+    .http.services.vidbee.loadBalancer.servers[0].url == "http://172.30.44.1:28417"' \
+    --arg domain "$DOMAIN" "$CORE_DIR/routes.json" >/dev/null
+grep -Fq "href=\"https://vidbee.$DOMAIN/\"" "$CORE_DIR/home/index.html"
+grep -Fxq "host-record=vidbee.$DOMAIN,$LAN_IP" "$CORE_DIR/private/dnsmasq.conf"
+[[ -f "$CORE_DIR/private/addon-vpn-hook" ]]
+VIDBEE_ENABLED=no
+write_integration
+[[ ! -e "$CORE_DIR/private/addon-vpn-hook" ]]
+! grep -Fq "href=\"https://vidbee.$DOMAIN/\"" "$CORE_DIR/home/index.html"
 ln -s /nonexistent "$CORE_DIR/private/test-link"
 mv "$CORE_DIR/private/test-link" "$CORE_DIR/private/dns-addon.conf"
 if (claim_integration) >/dev/null 2>&1; then fail 'Accepted symlink integration artifact.'; fi

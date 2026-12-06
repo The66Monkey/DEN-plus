@@ -1,0 +1,43 @@
+services:
+  vidbee-api:
+    image: ghcr.io/nexmoe/vidbee-api:latest@sha256:709a711888dd4a27769e08099833816fe13972dc1fffec7401aa85c093caec8a
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      VIDBEE_API_HOST: 127.0.0.1
+      VIDBEE_API_PORT: '28416'
+      VIDBEE_DOWNLOAD_DIR: /data/downloads
+      VIDBEE_DATA_DIR: /data/vidbee
+      VIDBEE_HISTORY_STORE_PATH: /data/vidbee/vidbee.db
+    volumes:
+      - /srv/den/downloads/complete:/data/downloads:z
+      - /srv/den/vidbee:/data/vidbee:z
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1:28416/health]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: local
+      options: {max-size: 10m, max-file: '3'}
+
+  vidbee-web:
+    image: ghcr.io/nexmoe/vidbee-web:latest@sha256:335cd3d42d6f62a9749501308579ca66a717d79730857880560f64cb1765f7d3
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      VIDBEE_WEB_HOST: 172.30.44.1
+      VIDBEE_WEB_PORT: '28417'
+      VIDBEE_API_URL_INTERNAL: http://127.0.0.1:28416
+    depends_on:
+      vidbee-api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://172.30.44.1:28417/]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: local
+      options: {max-size: 10m, max-file: '3'}

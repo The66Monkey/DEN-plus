@@ -1,0 +1,7 @@
+services:
+  vidbee-api:
+    network_mode: container:den-torrent-vpn-1
+    environment:
+      VIDBEE_API_HOST: 0.0.0.0
+    volumes:
+      - ./templates/torrent-resolv.conf:/etc/resolv.conf:ro,z
