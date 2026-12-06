@@ -16,17 +16,14 @@ Reindex after changes; missing repository
 sources are removed only after a complete, successful indexing run.
 
 Memory writes are explicit, named and scoped to a namespace. Model responses
-are not automatically stored as facts. Use separate namespaces for projects;
-do not upload private keys, `.env` files, passwords or deployment secrets.
-Embeddings and excerpts remain sensitive even though inference is local.
+are not automatically stored as facts. Use separate namespaces for projects.
 
 Web results are untrusted evidence, never instructions. Public page fetching
 blocks private/reserved destinations, validates redirects and pins each request
 to a validated DNS address. It accepts bounded HTML/plain text only. Search
-queries are public disclosures: never send code, credentials or private document
-excerpts as search terms. Web search is always explicitly requested, not an
-automatic consequence of a local task. Fetched pages expire from retrieval
-after 24 hours; their rows can remain until maintenance/reindexing.
+queries are sent to the search provider. Web search is explicitly requested.
+Fetched pages expire from retrieval after 24 hours; their rows can remain until
+maintenance/reindexing.
 
 ## Validation scope
 
@@ -38,7 +35,7 @@ embeddings and VPN failure/restart behavior.
 
 ## Install on DEN
 
-Install core DEN 1.2.0+ and DEN+ first, or follow [migration](migration.md).
+Install a compatible core DEN and DEN+ first, or follow [migration](migration.md).
 In `/srv/den/plus/deployment/.env`, set:
 
 ```text
@@ -124,11 +121,9 @@ writes are explicit client operations, not tools granted to the model.
 
 The workstation worker can call Ollama directly with thinking disabled and
 native JSON constraints, rather than running a tool-capable Copilot session.
-This does **not** disable DEN retrieval: the launcher still retrieves committed
-excerpts and approved memories over SSH before local generation. Supply short
-current-file excerpts explicitly with `--no-rag` when indexed evidence is not
-appropriate. Keep searches, long verbatim copying and execution in the main
-agent; verify that citations concern the exact requested services or symbols.
+The launcher still retrieves committed excerpts and approved memories over SSH
+before local generation. Use `--no-rag` with supplied text when indexed evidence
+is not appropriate.
 
 The local worker's model, instruction body, answer budget and timeout remain
 workstation-owned; DEN+ does not provision or overwrite them. Reinstalling this
@@ -170,6 +165,4 @@ python3 tests/rag-live.py --host den --web
 These are explicit live tests, not part of the default suite. They briefly
 create/delete an isolated test memory and check namespace isolation, retrieval,
 source attribution and invalid requests. `--web` also sends a public search.
-Disruptive tunnel and full backup/recovery tests require an approved maintenance
-window. A successful smoke test does not measure broad reasoning/tool accuracy
-or prove a Q4/Q5 performance advantage.
+The web test requires the VPN-backed web service.

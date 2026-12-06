@@ -1,13 +1,18 @@
 # Install DEN+
 
 This is a separately versioned add-on, not an enhanced copy of DEN.
-Install core DEN **1.2.0+** first. Existing enhanced servers must follow
+Install current core DEN first. DEN+ requires its add-on lifecycle and homepage
+integration; default Inbuxa also requires add-on ingress support. VidBee
+requires the add-on VPN change hook. These capabilities were added at different
+revisions, including revisions with the same DEN version number. The installer
+checks the selected features rather than relying on the version number.
+Existing enhanced servers must follow
 [migration](migration.md) before replacing their core deployment.
 
-On a Fedora x86-64 server with access to your local Forgejo:
+On a Fedora x86-64 server:
 
 ```bash
-git clone https://git.scandinavianhacking.dedyn.io/The66Monkey/DEN-plus.git
+git clone https://github.com/The66Monkey/DEN-plus.git
 cd DEN-plus
 cp config/example.env /path/to/den-plus.env
 chmod 600 /path/to/den-plus.env
@@ -35,6 +40,7 @@ MAILBOX_BIND_ADDRESS=0.0.0.0
 MAILBOX_SUBMISSION_PORT=465
 MAILBOX_IMAPS_PORT=993
 INBUXA_SETUP_PORT=18082
+INBUXA_PROXY_SUBNET=172.31.254.0/29
 NVIDIA_POWER_LIMIT_W=
 NVIDIA_GPU_ID=0
 ```
@@ -48,11 +54,23 @@ guides before enabling them.
 For the optional Matrix and Matrimail pilot, see [Matrix email](matrix.md).
 For optional video downloads, see [VidBee](vidbee.md).
 
-Run `sudo bash install.sh /path/to/den-plus.env`. The settings/deployment land
-under `/srv/den/plus/deployment`, root-private and covered by core backups.
+Run:
+
+```bash
+sudo bash install.sh /path/to/den-plus.env
+sudo den start
+sudo den-plus check
+sudo den check
+```
+
+`den start` applies the LAMP, Inbuxa and other core Compose overlays on the
+first installation. The settings and deployment are stored under
+`/srv/den/plus/deployment`, root-private and covered by core backups.
 The CLI symlink is `/usr/local/bin/den-plus`. Existing add-on integration files
-are not overwritten without ownership; conflicting labs/listeners also stop
+are not overwritten without ownership; conflicting data or listeners also stop
 installation rather than creating new databases.
+If setup fails after staging, resolve the reported error and run
+`sudo den-plus setup` to retry; do not rerun the installer or delete saved data.
 When changing enabled Compose services or port bindings later, run
 `sudo den-plus setup` and `sudo den start` to apply the overlay. Stop core DEN
 before disabling a running service so its old container is removed cleanly.
@@ -66,17 +84,13 @@ under `/srv/den/ai`; narration under `/srv/den/audiobooks` and media storage.
 Native service names/runtime paths retain older names for migration compatibility,
 but templates/settings and commands now belong to DEN+.
 
-An optional NVIDIA cap is a board-wide limit: check the supported minimum,
-maximum and existing setting with `nvidia-smi`. An empty setting leaves hardware
-policy unchanged; removal never raises a previously applied cap. Never assume
-125 W suits every card. The add-on does not install/replace NVIDIA drivers.
+An optional NVIDIA cap is a board-wide limit: check the supported range and
+current setting with `nvidia-smi`. An empty setting leaves hardware policy
+unchanged; removal does not raise a previously applied cap. The add-on does not
+install or replace NVIDIA drivers.
 
 See [AI](ai.md) for WebUI account setup, private DNS and workstation tunnels,
 [audiobooks](audiobooks.md) for a Jellyfin library and narrator preview, and
-[operations](operations.md) for applying settings and backups.
-Verify `sudo den-plus check` and `sudo den check`, real generation and service
-recreation. Installation may require several GB of disk and minutes of downloads.
-
-Source is public on the local Forgejo by choice; deployment settings and data
-are not. Use existing approved Git credentials for pushing. Do not grant broad
-passwordless sudo, share private keys/passwords, or commit deployment secrets.
+[operations](operations.md) for applying settings and backups. Test generation
+and service recreation when enabling AI or audiobooks. Installation may require
+several GB of disk and minutes of downloads.

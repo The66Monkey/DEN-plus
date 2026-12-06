@@ -2,30 +2,22 @@
 
 This setup reuses native VSCodium/Continue, workstation Ollama, DEN's existing
 native Ollama, SSH, and PostgreSQL/pgvector retrieval. It does not create another
-model server, database, VPN, listener, or Open WebUI instance. It aims for useful
-medium-quality multi-step coding, not GitHub Copilot feature/quality parity.
+model server, database, VPN, listener, or Open WebUI instance.
 
 ## Roles and boundaries
 
 | Component | Responsibility |
 | --- | --- |
 | Workstation Qwen3.8 27B Q4 | Main agent: inspect, implement, run tests, correct failures |
-| Workstation Q4 fresh-context review | Bounded advisory review of supplied current code/requirements |
-| DEN Qwen2.5-Coder 7B | Installed experimental candidate; not enabled as a reviewer |
+| Workstation Q4 fresh-context review | Bounded advisory review of supplied code/requirements |
+| DEN reviewer | Experimental; not enabled by default |
 | Existing DEN RAG | Committed code/docs and approved memory with source/revision |
 | Continue local tools | File operations and approved terminal execution |
 | Main-agent tests | Acceptance authority; model reviews cannot approve correctness |
 
-Qwen2.5-Coder 3B and 7B were tried on DEN; both missed a clear threshold bug and
-misstated the implementation. Neither passed reviewer acceptance. They remain
-downloaded but `den_review` is excluded by default. DEN's GTX 970 has 4 GB VRAM;
-the 7B model can offload to CPU. Do not enlarge context or run multiple reviewers
-concurrently to hide model-quality failures.
-
-Keep Q4 as the main model and use `local_review` for a separate Q4 context.
-If any review errors or contradicts code/tests, report that and inspect the
-code/tests; do not silently claim approval. No cloud fallback. Review never
-executes supplied code. Fresh-context Q4 review is not an independent model.
+`local_review` uses a separate context with the workstation model; it does not
+execute supplied code or provide an independent model review. `den_review` is
+an experimental opt-in. Neither review replaces tests or code inspection.
 
 Open WebUI remains unchanged and can manually select registered models. Its
 chats/knowledge and local-light memory are separate. Continue's MCP tools call
@@ -56,19 +48,15 @@ python3 tools/continue-den.py --host den --review-model qwen2.5-coder:7b --pull-
 python3 tools/install-continue.py --host den --review-model qwen2.5-coder:7b
 ```
 
-Substitute your trusted DEN host for `den`. Do not change `AI_MODEL` merely to
-add the reviewer: the default WebUI chat model and health checks stay intact.
-Initial model downloads and package/extension updates need Internet. Inference,
-review and indexed retrieval subsequently need only workstation/DEN LAN access.
-Public search/fetch still require Internet and explicit use of the existing
-DEN client; these are not exposed as automatic MCP tools.
+Substitute your DEN host for `den`. The reviewer does not require changing
+`AI_MODEL`. Model downloads require Internet; inference and indexed retrieval
+use the workstation/DEN connection. Public search/fetch require Internet and
+explicit use of the DEN client; they are not automatic MCP tools.
 
 The installer preserves unrelated models, settings and MCP servers, replaces
 only the named DEN bridge/checkpoint rule, and saves a timestamped config backup.
 It installs the bridge and existing RAG client under `~/.local/lib/continue-den`.
-Re-run it after relevant tool changes. Native VSCodium receives signed RPM
-updates through the existing enabled repository (`sudo dnf upgrade codium`).
-Do not patch the extension's bundled JavaScript; updates must not erase the fix.
+Re-run it after relevant tool changes.
 
 Reload the editor, select the local Q4 agent, and check the rules/tool toolbar:
 
@@ -76,13 +64,10 @@ Reload the editor, select the local Q4 agent, and check the rules/tool toolbar:
 - `local_review` accepts at most 10,000 code/diff characters and 1,000 requirement
   characters; review a coherent small stage, not the whole repository.
 - `den_retrieve` requires an indexed namespace and returns bounded evidence.
-  A new Snake workspace is not automatically indexed. Read its current files
-  directly; index committed allowlisted text explicitly if retrieval is useful.
-- `den_review` is deliberately excluded after failed acceptance. The bridge's
-  `--enable-den-review` flag is an experimental manual opt-in, not set by the
-  installer. Require representative review accuracy before enabling it.
-- Use **Ask First** for terminal/writes by default. **Automatic** grants normal
-  user command execution, not a sandbox. Never provide sudo credentials.
+- The bridge's `--enable-den-review` flag is an experimental manual opt-in;
+  the installer does not enable it.
+- **Automatic** terminal/write approval grants normal user command execution;
+  it is not a sandbox.
 
 ## Tool handoff and model configuration
 
@@ -108,29 +93,10 @@ empty results and unavailable evidence are explicit errors, never approval.
 
 ## Finite context and resumable tasks
 
-There is no infinite-token configuration. Increasing model context alone adds
-memory cost and does not establish reliable long-task reasoning.
-
-Work in stages:
-
-1. Record the objective and measurable acceptance criteria.
-2. Inspect only relevant files; implement one coherent stage.
-3. Run focused tests and request bounded fresh-context review where useful.
-4. Verify every review finding against current code and tests.
-5. Save `.continue/task-state.md` under 600 words: objective, criteria, changed
-   files, tests actually run, unresolved failures, next step.
-6. Before roughly half the context window is consumed, use Continue's
-   **Compact conversation** control below the response. Re-check the checkpoint
-   and current files after summarizing.
-7. If compaction is unavailable or unreliable, start a fresh task reading that
-   checkpoint and current code. Do not import the entire previous conversation.
-
-The installed rule requests checkpointing; it is guidance, not an enforced
-token monitor or automatic session rollover. Continue's compact control exists
-in the tested extension, but fully unattended overnight completion is **not**
-validated. Stop loops or unsupported-tool errors rather than spending unlimited
-time. Saved source, tests and explicit checkpoints—not memory summaries alone—
-are the durable task state.
+The installed rule requests a checkpoint in `.continue/task-state.md`. It does
+not monitor token use or automatically roll over sessions. Continue's compact
+control can summarize the conversation; verify the checkpoint and current files
+when resuming a task.
 
 ## Verification
 
@@ -142,8 +108,7 @@ python3 -B tests/continue-live.py
 
 The live Q4 test uses a temporary workspace and fixed local tool handlers:
 streamed read, file creation, real boundary tests, final answer, and a fresh
-context checkpoint. It is not an end-to-end VSCodium UI test or proof that Snake
-will complete unattended. The temporary files are removed.
+context checkpoint. It is not an end-to-end VSCodium UI test.
 
 To smoke-test bridge wiring without model generation:
 
@@ -154,8 +119,3 @@ printf '%s\n' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
   | python3 tools/continue-den.py --host den
 ```
-
-For real acceptance, resume the Snake workspace in a fresh Agent task. Require
-saved implementation, nonempty passing tests, verified review findings and
-manual GUI checks. An empty test suite or an affirmative model review cannot
-satisfy acceptance.

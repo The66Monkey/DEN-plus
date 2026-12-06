@@ -37,6 +37,31 @@ read_settings "$CORE_CHECKOUT/config/example.env"
 read_plus_settings "$ROOT/config/example.env"
 [[ "$AI_ENABLED" == no && "$AUDIOBOOKS_ENABLED" == no && "$AUDIOBOOKS_DEVICE" == auto &&
     "$LAMP_ENABLED" == yes && "$INBUXA_ENABLED" == yes && "$BOINC_ENABLED" == no ]]
+(
+    CORE_DIR="$TEMP/compat"
+    mkdir -p "$CORE_DIR/lib/hosts"
+    touch "$CORE_DIR/.env"
+    printf '%s\n' 'addon_hook prepare' > "$CORE_DIR/lib/deploy.sh"
+    if (require_core) >"$TEMP/error" 2>&1; then fail 'Accepted core without add-on homepage support.'; fi
+    grep -Fq 'lacks add-on homepage support' "$TEMP/error"
+    printf '%s\n' 'home-addon.json' >> "$CORE_DIR/lib/deploy.sh"
+    require_core
+    : > "$CORE_DIR/lib/hosts/fedora.sh"
+    if (require_plus_core) >"$TEMP/error" 2>&1; then fail 'Accepted core without mail ingress support.'; fi
+    grep -Fq 'lacks add-on ingress support' "$TEMP/error"
+    printf '%s\n' 'ingress-addon.conf' > "$CORE_DIR/lib/hosts/fedora.sh"
+    require_plus_core
+    VIDBEE_ENABLED=yes
+    if (require_plus_core) >"$TEMP/error" 2>&1; then fail 'Accepted core without VPN hook support.'; fi
+    grep -Fq 'add-on VPN change hooks' "$TEMP/error"
+    printf '%s\n' 'addon-vpn-hook' > "$CORE_DIR/lib/torrent-vpn.sh"
+    require_plus_core
+)
+(
+    printf 'INBUXA_PROXY_SUBNET=10.42.17.248/29\n' > "$TEMP/proxy-settings"
+    read_plus_settings "$TEMP/proxy-settings"
+    [[ "$INBUXA_PROXY_IP" == 10.42.17.250 && "$INBUXA_MAIL_IP" == 10.42.17.251 ]]
+)
 printf '\n' > "$TEMP/empty-settings"
 read_plus_settings "$TEMP/empty-settings"
 [[ "$LAMP_ENABLED" == yes && "$INBUXA_ENABLED" == yes ]]
@@ -54,6 +79,7 @@ for invalid in 'AI_ENABLED=maybe' 'AI_MODEL=bad model' 'DOMAIN=example.net' \
     'AI_REMOTE_OLLAMA_URL=http://127.0.0.1:11435' 'AUDIOBOOKS_DEVICE=gpu' \
     'LAMP_ENABLED=maybe' 'INBUXA_ENABLED=maybe' 'MATRIX_ENABLED=maybe' 'VIDBEE_ENABLED=maybe' \
     'BOINC_ENABLED=maybe' 'BOINC_RUSTICL_ENABLE=radeonsi;bad' 'SMTP_BIND_ADDRESS=999.0.0.1' \
+    'INBUXA_PROXY_SUBNET=8.8.8.0/29' 'INBUXA_PROXY_SUBNET=192.168.1.1/29' 'INBUXA_PROXY_SUBNET=192.168.1.0/24' \
     'SMTP_PORT=65536' 'INBUXA_SETUP_PORT=25' \
     'NVIDIA_POWER_LIMIT_W=5' 'NVIDIA_GPU_ID=invalid'; do
     printf '%s\n' "$invalid" > "$TEMP/settings"
@@ -171,15 +197,30 @@ core_compose config --quiet
 grep -Fxq "core:$CORE_DIR:config --quiet" "$CALLS"
 [[ "$DEPLOY_DIR" == "$PLUS_DIR" ]]
 dnsmasq() { printf 'dns:%s\n' "$*" >> "$CALLS"; return "${FAIL_DNS:-0}"; }
-systemctl() { printf 'systemctl:%s\n' "$*" >> "$CALLS"; return 0; }
+validate_inbuxa_network() { :; }
+systemctl() {
+    printf 'systemctl:%s\n' "$*" >> "$CALLS"
+    if [[ "$*" == 'restart den-dns.service' && "${FAIL_DNS_RESTART:-no}" == yes &&
+        ! -e "$TEMP/dns-restart-failed" ]]; then
+        touch "$TEMP/dns-restart-failed"
+        return 1
+    fi
+}
 configure_network_guard() { printf 'firewall:%s\n' "$DEPLOY_DIR" >> "$CALLS"; }
 chown() { printf 'chown:%s\n' "$*" >> "$CALLS"; return 0; }
 printf '{}\n' > "$CORE_DIR/private/routes-addon.json"
 if (claim_integration) >/dev/null 2>&1; then fail 'Overwrote unowned add-on integration.'; fi
 rm "$CORE_DIR/private/routes-addon.json"
+if (FAIL_DNS=1 write_integration) >"$TEMP/error" 2>&1; then fail 'Accepted failed initial DNS validation.'; fi
+[[ ! -e "$CORE_DIR/private/den-plus-owner" && ! -e "$CORE_DIR/private/compose-addon.yml" &&
+   ! -e "$CORE_DIR/private/addon-hook" && ! -e "$CORE_DIR/routes.json" ]]
+grep -Fq 'previous core configuration was restored' "$TEMP/error"
 write_integration
 grep -Fq "https://ai.$DOMAIN/" "$CORE_DIR/home/index.html"
 jq -e '.title == "DEN+ functions" and any(.features[]; .label == "AI - Open WebUI" and .enabled)' \
+    "$CORE_DIR/private/home-addon.json" >/dev/null
+jq -e 'any(.features[]; .label == "Retrieval and memory" and
+    .url == "https://github.com/The66Monkey/DEN-plus/blob/main/docs/retrieval.md")' \
     "$CORE_DIR/private/home-addon.json" >/dev/null
 ! grep -Fq BOINC "$CORE_DIR/home/index.html" || fail 'Disabled BOINC is advertised on the homepage.'
 BOINC_ENABLED=yes
@@ -241,8 +282,21 @@ if (claim_integration) >/dev/null 2>&1; then fail 'Accepted symlink integration 
 rm "$CORE_DIR/private/dns-addon.conf"
 write_integration
 : > "$CALLS"
-if FAIL_DNS=1 write_integration >/dev/null 2>&1; then fail 'DNS validation failure returned success.'; fi
+cp "$CORE_DIR/private/compose-addon.yml" "$TEMP/previous-compose"
+cp "$CORE_DIR/private/routes-addon.json" "$TEMP/previous-routes"
+cp "$CORE_DIR/private/dnsmasq.conf" "$TEMP/previous-dns"
+if (LAMP_ENABLED=yes FAIL_DNS=1 write_integration) >/dev/null 2>&1; then fail 'DNS validation failure returned success.'; fi
 ! grep -Fxq systemctl:restart\ den-dns.service "$CALLS"
+cmp "$TEMP/previous-compose" "$CORE_DIR/private/compose-addon.yml"
+cmp "$TEMP/previous-routes" "$CORE_DIR/private/routes-addon.json"
+cmp "$TEMP/previous-dns" "$CORE_DIR/private/dnsmasq.conf"
+: > "$CALLS"
+if (LAMP_ENABLED=yes FAIL_DNS_RESTART=yes write_integration) >/dev/null 2>&1; then
+    fail 'DNS restart failure returned success.'
+fi
+[[ "$(grep -c '^systemctl:restart den-dns.service$' "$CALLS")" == 2 ]]
+cmp "$TEMP/previous-compose" "$CORE_DIR/private/compose-addon.yml"
+cmp "$TEMP/previous-dns" "$CORE_DIR/private/dnsmasq.conf"
 AI_ENABLED=no
 AUDIOBOOKS_ENABLED=yes
 LAMP_ENABLED=yes

@@ -13,7 +13,7 @@ No OpenMediaVault/TrueNAS server installation is needed for a client mount.
    deployment settings:
    ```
    NAS_ENABLED=yes
-   NAS_SERVER=192.168.50.25
+   NAS_SERVER=192.168.1.25
    NAS_SHARE=media
    NAS_UID=1000
    NAS_GID=1000

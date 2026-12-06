@@ -76,6 +76,17 @@ jq -e '.services.traefik.networks.home.ipv4_address == "172.30.44.2" and
     .services.traefik.networks["den-plus-mail-proxy"].ipv4_address == "172.31.254.2" and
     .services["inbuxa-mail"].networks["den-plus-mail-proxy"].aliases == ["inbuxa-mail-proxy"] and
     .networks["den-plus-mail-proxy"].internal == true' "$TEMP/services.json" >/dev/null
+printf 'INBUXA_PROXY_SUBNET=10.42.17.248/29\n' > "$TEMP/custom-subnet.env"
+read_plus_settings "$TEMP/custom-subnet.env"
+write_compose_integration "$TEMP/custom-subnet.yml"
+docker compose --project-name den --env-file "$PLUS_DIR/.env" \
+    -f "$TEMP/base.yml" -f "$TEMP/custom-subnet.yml" config --format json > "$TEMP/custom-subnet.json"
+jq -e '.services.traefik.networks["den-plus-mail-proxy"].ipv4_address == "10.42.17.250" and
+    .services["inbuxa-mail"].networks["den-plus-mail-proxy"].ipv4_address == "10.42.17.251" and
+    .services["inbuxa-mail"].environment.INBUXA_HTTP_TRUSTED_PROXIES == "10.42.17.250" and
+    .networks["den-plus-mail-proxy"].ipam.config[0].subnet == "10.42.17.248/29"' "$TEMP/custom-subnet.json" >/dev/null
+read_plus_settings "$PLUS_DIR/.env"
+NAS_ENABLED=yes
 jq -e '.services.jellyfin.volumes[0].source == "/mnt/den-nas" and
     .services.jellyfin.volumes[0].target == "/nas" and
     .services.jellyfin.volumes[0].read_only == true and

@@ -4,4 +4,4 @@
     internal: true
     ipam:
       config:
-        - subnet: 172.31.254.0/29
+        - subnet: "@INBUXA_PROXY_SUBNET@"

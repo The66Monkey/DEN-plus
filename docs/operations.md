@@ -15,7 +15,7 @@ sudo den-plus nas-status
 
 Integrated core start/stop/check dispatches to DEN+'s trusted private hook.
 The hook runs while DEN holds its lock and never calls `den` recursively.
-WebUI belongs to the separate den-plus Compose project. Stalwart and LAMP run
+WebUI belongs to the separate den-plus Compose project. Inbuxa and LAMP run
 in DEN's core Compose project so Traefik can route mail TLS and the private
 website. Narration only contributes Nextcloud inbox mounts; Jellyfin remains
 core-owned.
@@ -46,7 +46,7 @@ for placement, mount dependencies and migration/recovery requirements.
 Use `sudo den backup`. Its `before-backup` hook records the currently running
 WebUI, native Ollama, narration timer/worker and optional NAS probe timer before stopping them; `after-backup`
 restores that exact state even after snapshot failure. DEN then stops its core
-Compose project, including enabled Stalwart and LAMP services, while snapshotting.
+Compose project, including enabled Inbuxa and LAMP services, while snapshotting.
 A stopped model server is not automatically started. Runtime profiles/work
 staging are excluded; ebooks, finished audio, records, models, mail, website
 files, secrets and add-on deployment remain inside `/srv/den` snapshots.

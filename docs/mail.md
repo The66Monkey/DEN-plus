@@ -48,10 +48,19 @@ is available through the public HTTPS edge.
 DEN+ sends TLS for `mx.<DOMAIN>` and the mail service-discovery names through
 Traefik unchanged, with PROXY protocol v2 to the inbuxa server on port 8443.
 Configure an inbuxa HTTPS listener on `0.0.0.0:8443` to accept PROXY protocol
-v2 only from `172.31.254.2`. This matches inbuxa's documented nginx
-`--proxy snippets` topology; DEN+ supplies the equivalent Traefik route.
+v2 only from `172.31.254.2` with the default proxy subnet. This matches inbuxa's
+documented nginx `--proxy snippets` topology; DEN+ supplies the equivalent
+Traefik route.
 The server needs its own certificate for mail protocols and its public HTTPS
 listener. Traefik terminates TLS for the admin and webmail containers.
+
+The isolated proxy network defaults to `172.31.254.0/29`. If it overlaps the
+LAN, TV subnet, a host route or another Docker network, set
+`INBUXA_PROXY_SUBNET` to an unused private IPv4 /29 before setup. The trusted
+proxy address is the subnet's second host address (network address + 2).
+If changing a subnet on an existing installation, stop DEN and disconnect and
+remove its old `den-plus-mail-proxy` Docker network before applying the new
+setting; update the inbuxa trusted-proxy configuration to match.
 
 On installations with the independent DEN edge, `den-plus-inbuxa-edge.timer`
 checks its connection to the isolated mail proxy network every 30 seconds.

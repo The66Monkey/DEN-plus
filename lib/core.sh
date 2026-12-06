@@ -33,6 +33,7 @@ read_plus_settings() {
     MAILBOX_SUBMISSION_PORT=465
     MAILBOX_IMAPS_PORT=993
     INBUXA_SETUP_PORT=18082
+    INBUXA_PROXY_SUBNET=172.31.254.0/29
     NVIDIA_POWER_LIMIT_W=
     NVIDIA_GPU_ID=0
     [[ -f "$file" && ! -L "$file" ]] || fail 'DEN+ settings must be a regular file.'
@@ -41,7 +42,7 @@ read_plus_settings() {
         [[ "$line" == *=* ]] || fail 'Use unquoted KEY=value lines in DEN+ settings.'
         key="${line%%=*}"; value="${line#*=}"
         case "$key" in
-            AI_ENABLED|AI_MODEL|AI_REMOTE_OLLAMA_URL|RAG_ENABLED|RAG_WEB_ENABLED|NAS_ENABLED|NAS_SERVER|NAS_SHARE|NAS_UID|NAS_GID|AUDIOBOOKS_ENABLED|AUDIOBOOKS_USER|AUDIOBOOKS_VOICE|AUDIOBOOKS_LANG|AUDIOBOOKS_DEVICE|MATRIX_ENABLED|VIDBEE_ENABLED|BOINC_ENABLED|BOINC_RUSTICL_ENABLE|LAMP_ENABLED|INBUXA_ENABLED|SMTP_BIND_ADDRESS|SMTP_PORT|MAILBOX_BIND_ADDRESS|MAILBOX_SUBMISSION_PORT|MAILBOX_IMAPS_PORT|INBUXA_SETUP_PORT|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) ;;
+            AI_ENABLED|AI_MODEL|AI_REMOTE_OLLAMA_URL|RAG_ENABLED|RAG_WEB_ENABLED|NAS_ENABLED|NAS_SERVER|NAS_SHARE|NAS_UID|NAS_GID|AUDIOBOOKS_ENABLED|AUDIOBOOKS_USER|AUDIOBOOKS_VOICE|AUDIOBOOKS_LANG|AUDIOBOOKS_DEVICE|MATRIX_ENABLED|VIDBEE_ENABLED|BOINC_ENABLED|BOINC_RUSTICL_ENABLE|LAMP_ENABLED|INBUXA_ENABLED|SMTP_BIND_ADDRESS|SMTP_PORT|MAILBOX_BIND_ADDRESS|MAILBOX_SUBMISSION_PORT|MAILBOX_IMAPS_PORT|INBUXA_SETUP_PORT|INBUXA_PROXY_SUBNET|NVIDIA_POWER_LIMIT_W|NVIDIA_GPU_ID) ;;
             *) fail "Unknown DEN+ setting: $key" ;;
         esac
         [[ ! -v "seen[$key]" ]] || fail "Duplicate DEN+ setting: $key"
@@ -94,6 +95,23 @@ read_plus_settings() {
     for port in 22 53 80 443; do
         [[ ! -v "used_ports[$port]" ]] || fail "Mail host port $port conflicts with a DEN service."
     done
+    local proxy_address
+    [[ "$INBUXA_PROXY_SUBNET" == */29 ]] || fail 'INBUXA_PROXY_SUBNET must be a canonical private IPv4 /29.'
+    proxy_address="$(ipv4_number "${INBUXA_PROXY_SUBNET%/29}")" ||
+        fail 'INBUXA_PROXY_SUBNET must be a canonical private IPv4 /29.'
+    (( (proxy_address & 7) == 0 &&
+        ((proxy_address >> 24) == 10 || (proxy_address >> 20) == 2753 ||
+         (proxy_address >> 16) == 49320) )) ||
+        fail 'INBUXA_PROXY_SUBNET must be a canonical private IPv4 /29.'
+    # These derived values are consumed by the integration templates.
+    # shellcheck disable=SC2034
+    printf -v INBUXA_PROXY_IP '%d.%d.%d.%d' \
+        "$((proxy_address >> 24))" "$(((proxy_address >> 16) & 255))" \
+        "$(((proxy_address >> 8) & 255))" "$(((proxy_address & 255) + 2))"
+    # shellcheck disable=SC2034
+    printf -v INBUXA_MAIL_IP '%d.%d.%d.%d' \
+        "$((proxy_address >> 24))" "$(((proxy_address >> 16) & 255))" \
+        "$(((proxy_address >> 8) & 255))" "$(((proxy_address & 255) + 3))"
     [[ -z "$NVIDIA_POWER_LIMIT_W" || "$NVIDIA_POWER_LIMIT_W" =~ ^[1-9][0-9]{1,2}$ ]] || fail 'Power cap must be empty or a whole number from 10 to 999.'
     [[ "$NVIDIA_GPU_ID" =~ ^([0-9]+|GPU-[a-fA-F0-9-]+)$ ]] || fail 'Use an NVIDIA GPU index or UUID.'
 }
@@ -134,4 +152,23 @@ plus_compose() {
 require_core() {
     [[ -f "$CORE_DIR/lib/deploy.sh" && -f "$CORE_DIR/.env" ]] || fail 'Install core DEN first.'
     grep -Fq 'addon_hook prepare' "$CORE_DIR/lib/deploy.sh" || fail 'Core DEN 1.2.0+ add-on support is required; read docs/migration.md.'
+    grep -Fq 'home-addon.json' "$CORE_DIR/lib/deploy.sh" ||
+        fail 'Core DEN lacks add-on homepage support; update core DEN first.'
+}
+
+require_plus_core() {
+    if [[ "$INBUXA_ENABLED" == yes ]]; then
+        grep -Fq 'ingress-addon.conf' "$CORE_DIR/lib/hosts/fedora.sh" ||
+            fail 'Core DEN lacks add-on ingress support required for Inbuxa; update core DEN first.'
+    fi
+    if [[ "$VIDBEE_ENABLED" == yes ]]; then
+        [[ -f "$CORE_DIR/lib/torrent-vpn.sh" ]] &&
+            grep -Fq 'addon-vpn-hook' "$CORE_DIR/lib/torrent-vpn.sh" ||
+            fail 'VidBee requires a core DEN release with add-on VPN change hooks.'
+    fi
+}
+
+validate_inbuxa_network() {
+    [[ "${INBUXA_ENABLED:-no}" == yes ]] || return 0
+    python3 "$ROOT/templates/check-mail-network.py" "$INBUXA_PROXY_SUBNET" "$LAN_CIDR" "${TV_CIDR:-}"
 }

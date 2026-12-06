@@ -43,9 +43,8 @@ and a restart before relying on the bridge. Matrimail creates a room for each
 email thread. Its own documentation describes a Gmail OAuth option, but that
 requires separate Google OAuth configuration.
 
-This pilot does not alter BASM. Matrimail's SMTP implementation uses STARTTLS
-on port 587 and does not currently match BASM's documented port 465 implicit
-TLS; BASM Stalwart is not supported by this configuration.
+Matrimail uses SMTP STARTTLS on port 587; servers offering only implicit TLS on
+port 465 are not supported by this configuration.
 
 Email is not automatically end-to-end encrypted merely because the Matrix
 room is encrypted. The bridge reads the message and sends ordinary email.

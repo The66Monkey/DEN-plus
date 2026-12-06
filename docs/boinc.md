@@ -24,11 +24,9 @@ sudo den-plus boinc-setup
 sudo den-plus boinc-status
 ```
 
-Attach projects using BOINC's tools and the project's account settings. For
-GPU-only PrimeGrid, disable CPU work and enable AMD/ATI or NVIDIA GPU work in
-[PrimeGrid preferences](https://www.primegrid.com/prefs.php?subset=project)
-before allowing tasks. BOINC GPU applications still use some host CPU and RAM.
-This optional setup does not choose a GPU power limit.
+Attach projects using BOINC's tools and the project's account settings. BOINC
+GPU applications still use host CPU and RAM. Setup does not choose a GPU power
+limit.
 
 ## Homepage
 

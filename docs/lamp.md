@@ -12,5 +12,6 @@ PHP only; it does not provision a database or create application credentials.
 
 For the HTTPS certificate, the `lamp` hostname must resolve publicly when DEN
 uses HTTP ACME validation. Core DEN's `dns-desec` challenge can issue the
-certificate without publishing an address for the site. DNS for the local
-DEN/VPN resolver is generated automatically; public DNS is not.
+certificate without publishing an address for the site. DEN generates the VPN
+DNS record. For LAN clients, add an exact `lamp.<DOMAIN>` rewrite to DEN's LAN
+IP in the LAN DNS resolver; public DNS is not managed by the add-on.

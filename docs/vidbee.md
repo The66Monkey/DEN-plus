@@ -14,8 +14,9 @@ sudo den-plus check
 Open `https://vidbee.<DOMAIN>` on the LAN or home VPN. VidBee has no separate
 DEN account; DEN's private HTTPS route permits same-origin application requests.
 The `vidbee` hostname must resolve publicly for HTTP ACME validation; DNS
-challenge does not require a public address. DEN generates local and home-VPN
-DNS records.
+challenge does not require a public address. DEN generates the home-VPN DNS
+record. For LAN clients, add an exact `vidbee.<DOMAIN>` rewrite to DEN's LAN IP
+in the LAN DNS resolver.
 
 Downloaded files use `/srv/den/downloads/complete`, the same completed folder
 as qBittorrent and its Jellyfin mount. VidBee's queue, settings and database

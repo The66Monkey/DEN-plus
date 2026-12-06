@@ -68,11 +68,8 @@ Failures persist with explicit errors and are skipped until retry or changed
 content/settings; other books can proceed. Retry retains completed output.
 Shutdown interrupts a running book, which restarts from the beginning.
 
-The worker reuses one eSpeak backend per book. Creating a backend for every
-sentence accumulates shared-library copies in temporary storage and can exhaust
-the service's 3 GiB memory limit on long books, preventing publication. This fix
-preserves narration settings and existing output identities; missing output is
-regenerated automatically.
+The worker reuses one eSpeak backend per book. Missing output is regenerated
+automatically.
 
 ## Narrator preview and GPU policy
 
@@ -86,12 +83,8 @@ The worker phonemizes complete sentences rather than arbitrary 160-character
 text slices. It recognizes common English abbreviations, initials, decimals
 and dialogue punctuation, then prefers clause punctuation when splitting
 phonemes to a 96-character inference limit. Very long clauses still
-need word-boundary splits; this improves pacing without promising human
-narrator-level expression.
-Punctuation takes priority even for a short opening clause: the worker does
-not skip an early comma just to fill more of the inference window.
-The former 80-character limit is extended slightly to fit more complete clauses;
-the 1536 MiB ONNX arena limit and GPU headroom checks remain unchanged.
+need word-boundary splits. Punctuation takes priority even for a short opening
+clause.
 
 Kokoro trims generated edge silence. The worker adds 120 ms at split commas,
 200 ms at split colons/semicolons/dashes, 300 ms between sentences, and 600 ms
@@ -111,11 +104,9 @@ profiling, with explicitly reported/tested CPU fallback if GPU support fails.
 `cuda` requires successful GPU generation; `cpu` intentionally avoids it.
 Effective settings are saved in `/etc/den-plus/audiobooks.env`.
 
-The previously integrated worker was verified on GTX 970 / driver 580.196.07
-with real EPUB/TXT/PDF CUDA generation. It bounds the ONNX arena to 1536 MiB,
-uses small phoneme chunks and shrinks the arena between runs. This is not a cap
-on every driver/process allocation. Work waits for 2560 MiB free before starting
-and defers below 512 MiB headroom between chunks.
+The ONNX arena is limited to 1536 MiB; this does not cap all GPU allocations.
+Work waits for 2560 MiB free before starting and defers below 512 MiB headroom
+between chunks.
 
 **Jellyfin, local Ollama and workstation Ollama stay running.** No model is
 forcibly unloaded. A memory check cannot guarantee contention-free playback;

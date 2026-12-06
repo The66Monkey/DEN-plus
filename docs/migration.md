@@ -1,17 +1,15 @@
-# Migration from enhanced DEN or a standalone lab
+# Migration from enhanced DEN or a standalone installation
 
-**No server is migrated by the repository split.** Existing AI/audiobook services,
-settings and commands remain as deployed until an administrator approves and
-performs this migration. Do not run the new installer over a lab database.
+Existing AI and audiobook services require explicit migration. The installer
+does not automatically adopt existing databases.
 
 ## Preparation
 
 1. Back up the current server using its current working DEN commands. Export
    a recovery kit and save a separate private copy of `/opt/den`, native unit
-   files, `/etc/den` power/narration policy and any standalone lab settings.
+   files, `/etc/den` power/narration policy and any standalone settings.
 2. Record container projects, listeners, native users/units, model paths,
    Nextcloud mount IDs, Jellyfin library paths, WebUI data and stable secret.
-   Do not paste secrets into issues or commit them.
 3. Obtain reviewed checkouts of both new core DEN and DEN+. Keep the live
    services unchanged while preparing those checkouts/settings.
 
@@ -30,7 +28,7 @@ move to `/etc/den-plus` and its own `private` directory. Native data stays at
 
 ## Explicit service transition
 
-During an approved maintenance window:
+During a maintenance window:
 
 1. Stop the old narration timer/worker and local Ollama/WebUI using their actual
    old names. Preserve databases, uploads and models. A workstation's Ollama
@@ -57,9 +55,9 @@ During an approved maintenance window:
 
 The default install is designed for a fresh add-on deployment. Existing databases
 need `--prepare-only` and manual staging of their secret/data before first setup.
-There is deliberately no automatic import of standalone labs.
+There is no automatic import of standalone installations.
 
-For a standalone lab, its listeners may use the same ports but different data
+For a standalone installation, listeners may use the same ports but different data
 paths/users. Back up/copy its data explicitly to the canonical directories,
 preserve ownership/session secrets and stop conflicting listeners first.
 Do not infer adoption from a working port or clone an empty database over it.
@@ -80,6 +78,3 @@ old data and private configuration for rollback.
 - Retire only obsolete templates/configuration after the new backup and recovery
   path are verified. Retain the old board power cap until its replacement is
   verified; disabling a timer does not reset hardware state.
-
-Until approved migration, keep the running server on its current release.
-Repository commits/pushes alone do not deploy or alter it.

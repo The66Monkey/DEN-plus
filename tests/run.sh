@@ -18,6 +18,7 @@ python3 -B tests/rag.py
 python3 -B tests/continue.py
 python3 -B tests/ai-router.py
 python3 -B tests/boinc.py
+python3 -B tests/mail-network.py
 bash bin/den-plus --help >/dev/null
 bash install.sh --help >/dev/null
 printf 'All DEN+ local checks passed. No live services were changed.\n'

@@ -21,7 +21,7 @@ Usage: sudo den-plus <command>
   audiobooks-run          Start an inbox check asynchronously
   audiobooks-retry        Retry failed inputs, retain successful output
   lamp-setup              Enable/configure the private LAMP site
-  stalwart-setup          Enable/configure Stalwart mail
+  inbuxa-setup            Configure Inbuxa mail
   resume-backup           Restore interrupted backup's prior service state
   power-setup             Apply configured NVIDIA power policy
 EOF
@@ -42,6 +42,7 @@ require_core
 DEPLOY_DIR="$CORE_DIR"
 read_settings "$CORE_DIR/.env"
 read_plus_settings "$PLUS_DIR/.env"
+require_plus_core
 DEPLOY_DIR="$PLUS_DIR"
 source "$ROOT/lib/ai.sh"
 source "$ROOT/lib/rag.sh"
@@ -60,6 +61,7 @@ case "$ACTION" in
 esac
 case "$ACTION" in
     setup)
+        validate_inbuxa_network
         plus_prepare
         write_integration
         if [[ "$AI_ENABLED" == yes ]]; then ai_setup; fi
@@ -71,6 +73,7 @@ case "$ACTION" in
     stop|hook-stop) plus_stop ;;
     hook-prepare)
         plus_prepare
+        write_homepage_integration
         if [[ "$VIDBEE_ENABLED" == yes ]]; then vidbee_vpn_prepare; fi
         ;;
     check|hook-check)
@@ -109,7 +112,7 @@ case "$ACTION" in
         ;;
     boinc-refresh) boinc_refresh ;;
     audiobooks-setup) write_integration; audiobooks_setup ;;
-    lamp-setup|stalwart-setup) plus_prepare; write_integration ;;
+    lamp-setup|inbuxa-setup|stalwart-setup) validate_inbuxa_network; plus_prepare; write_integration ;;
     audiobooks-status) audiobooks_status ;;
     audiobooks-run)
         [[ "$AUDIOBOOKS_ENABLED" == yes ]] || fail 'Audiobooks are disabled.'

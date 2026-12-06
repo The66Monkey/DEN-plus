@@ -132,10 +132,7 @@ change direct Ollama clients. Manage shared model access in WebUI's model
 settings. Changing the default does not change existing chats.
 
 Older NVIDIA cards require a compatible driver/CUDA backend. The pinned runtime
-includes CUDA 12 and CUDA 13; do not replace a working legacy driver because
-CUDA 13 skips an old GPU. A GTX 970 with a 580-series driver was previously
-verified generating the 3B model on GPU. Other hosts require a real test.
-Jellyfin and narration can contend for memory/compute.
+includes CUDA 12 and CUDA 13. Jellyfin and narration can contend for GPU memory.
 
 Ollama does not require NVIDIA when no NVIDIA power policy is configured.
 For a compatible AMD GPU, enable Ollama's Vulkan backend in a host-specific
@@ -230,7 +227,7 @@ The repeatable [GGUF importer](../tools/import-local-models.sh) belongs on the
 workstation, not in a server timer:
 
 ```bash
-bash tools/import-local-models.sh /mnt/Games/LocalModels
+bash tools/import-local-models.sh /path/to/gguf-models
 ollama run qwen3.8-27b-ud-q4_k_m:latest
 ```
 
@@ -245,17 +242,13 @@ For compatible Qwen3.5-family imports, the architecture's supported built-in
 both text generation and real tools. Vision projectors remain separate.
 
 DEN+'s idle policy does not configure workstation Ollama. Background clients
-such as Continue autocomplete can reload a stopped model; disable them while
-gaming if needed. Workstation weights and SSH keys are not copied to DEN.
-For reconnect, use a workstation systemd user service with `Restart=always`.
-Before-login lingering needs separate approval. Keep SSH gateway forwarding
-disabled; inspect/approve only the specific SELinux SSH port label if needed.
+can reload a stopped model. Workstation weights and SSH keys are not copied to
+DEN. For reconnect, use a workstation systemd user service with `Restart=always`.
 
 ## Stopping and migration
 
 `sudo den-plus stop/start` manages the add-on; integrated core `den stop/start`
 also invokes its lifecycle hook. [Backups and recovery](operations.md) preserve
-prior service state. A standalone lab is **never auto-adopted**: existing
+prior service state. A standalone installation is not auto-adopted: existing
 listeners, databases and secrets must be backed up and explicitly migrated.
-See [migration](migration.md). Do not create a fresh WebUI database over a lab
-or delete volumes to resolve a listener conflict.
+See [migration](migration.md) before replacing an existing WebUI database.

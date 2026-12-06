@@ -4,7 +4,7 @@ services:
       home:
         ipv4_address: 172.30.44.2
       den-plus-mail-proxy:
-        ipv4_address: 172.31.254.2
+        ipv4_address: "@INBUXA_PROXY_IP@"
   inbuxa-mail:
     image: registry.coffeylabs.org/inbuxa/inbuxa-server:latest
     restart: unless-stopped
@@ -13,7 +13,7 @@ services:
     environment:
       INBUXA_ADMIN_URL: https://admin.@DOMAIN@
       INBUXA_WEBMAIL_URL: https://webmail.@DOMAIN@
-      INBUXA_HTTP_TRUSTED_PROXIES: 172.31.254.2
+      INBUXA_HTTP_TRUSTED_PROXIES: "@INBUXA_PROXY_IP@"
     ports:
       - "@SMTP_BIND_ADDRESS@:@SMTP_PORT@:25"
       - "@MAILBOX_BIND_ADDRESS@:@MAILBOX_SUBMISSION_PORT@:465"
@@ -25,7 +25,7 @@ services:
     networks:
       home: {}
       den-plus-mail-proxy:
-        ipv4_address: 172.31.254.3
+        ipv4_address: "@INBUXA_MAIL_IP@"
         aliases:
           - inbuxa-mail-proxy
   inbuxa-admin:
