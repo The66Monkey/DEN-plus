@@ -1,8 +1,6 @@
 # DEN+
 
-A **standalone add-on** for [core DEN](https://github.com/The66Monkey/DEN),
-hosted on [Forgejo](https://git.scandinavianhacking.dedyn.io/The66Monkey/DEN-plus)
-and mirrored on [GitHub](https://github.com/The66Monkey/DEN-plus).
+A **standalone add-on** for [core DEN](https://github.com/The66Monkey/DEN).
 Core DEN stays focused on files, photos, media, Git and private networking.
 This repository owns optional services and workflows:
 
