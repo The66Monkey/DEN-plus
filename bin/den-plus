@@ -54,6 +54,10 @@ source "$ROOT/lib/vidbee.sh"
 source "$ROOT/lib/integration.sh"
 case "$ACTION" in
     hook-prepare|hook-start|hook-stop|hook-check|hook-before-backup|hook-after-backup|hook-vpn-before|hook-vpn-prepare|hook-vpn-after) ;;
+    boinc-refresh-timer)
+        exec 9>/run/lock/den.lock
+        boinc_refresh_wait_for_lock
+        ;;
     *)
         exec 9>/run/lock/den.lock
         flock -n 9 || fail 'Another DEN/DEN+ operation is running.'
@@ -110,7 +114,7 @@ case "$ACTION" in
         [[ "$BOINC_ENABLED" == yes ]] || fail 'BOINC management is disabled.'
         python3 "$PLUS_DIR/templates/boinc-status.py"
         ;;
-    boinc-refresh) boinc_refresh ;;
+    boinc-refresh|boinc-refresh-timer) boinc_refresh ;;
     audiobooks-setup) write_integration; audiobooks_setup ;;
     lamp-setup|inbuxa-setup|stalwart-setup) validate_inbuxa_network; plus_prepare; write_integration ;;
     audiobooks-status) audiobooks_status ;;

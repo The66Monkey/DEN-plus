@@ -7,6 +7,28 @@ boinc_owned() {
         fail 'BOINC management belongs to another deployment or has an invalid ownership marker.'
 }
 
+boinc_refresh_wait_for_lock() {
+    local result=0
+    flock -w 21600 -E 75 9 || result=$?
+    case "$result" in
+        0) ;;
+        75) fail 'Timed out waiting for another DEN/DEN+ operation.' ;;
+        *) fail "Could not acquire the DEN/DEN+ lock (flock exit $result)." ;;
+    esac
+}
+
+boinc_gpu_shutdown_prepare() {
+    local unit_dir="${1:-/etc/systemd/system}" dropin
+    [[ -f "$unit_dir/den-boinc-gpu-power.service" && ! -L "$unit_dir/den-boinc-gpu-power.service" ]] || return 0
+    dropin="$unit_dir/den-boinc-gpu-power.service.d"
+    [[ ! -L "$dropin" && ! -L "$dropin/den-plus-shutdown.conf" ]] ||
+        fail 'BOINC GPU shutdown drop-in cannot be a symlink.'
+    install -d -m 755 "$dropin" || return 1
+    install -m 644 "$PLUS_DIR/templates/systemd/den-boinc-gpu-shutdown.conf" \
+        "$dropin/den-plus-shutdown.conf" || return 1
+    restorecon "$dropin/den-plus-shutdown.conf"
+}
+
 boinc_prepare() {
     if [[ "${BOINC_ENABLED:-no}" != yes ]]; then
         if boinc_owned; then
@@ -41,6 +63,7 @@ boinc_prepare() {
     chmod 644 "$file" || return 1
     install -m 644 "$PLUS_DIR/templates/systemd/den-plus-boinc-status."{service,timer} \
         /etc/systemd/system/ || return 1
+    boinc_gpu_shutdown_prepare || return 1
     printf '%s\n' "$PLUS_DIR" > "$PLUS_DIR/private/boinc-owner" || return 1
     restorecon "$file" /etc/systemd/system/den-plus-boinc-status.{service,timer} || return 1
     restorecon "$PLUS_DIR/bin/den-plus" "$PLUS_DIR/lib/boinc.sh" \

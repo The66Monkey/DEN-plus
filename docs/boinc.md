@@ -40,6 +40,8 @@ The collector uses read-only local BOINC RPCs and GPU counters. It never reads
 account keys or the GUI RPC password. No additional HTTP service, port or
 remote BOINC control is enabled. The page uses DEN's existing private homepage
 and is absent from the disabled-feature list.
+The timer waits up to six hours for an active DEN operation before reporting a
+lock timeout; the snapshot timestamp shows when it was last refreshed.
 
 ```bash
 sudo den-plus boinc-refresh
@@ -53,6 +55,12 @@ show `Not reported`; a runtime-suspended AMD GPU reports its sleep state.
 Only AMD sysfs and installed `nvidia-smi` telemetry are collected.
 
 ## Lifecycle and data
+
+If `/etc/systemd/system/den-boinc-gpu-power.service` exists, setup installs a
+10-second stop timeout and disables abort/core-dump waits for that helper.
+The helper still attempts to restore its saved GPU settings on stop, but a
+timeout can interrupt restoration. A kernel-blocked process can outlive the
+timeout and may still delay shutdown.
 
 `den-plus start`/`stop` manage BOINC after it has been explicitly enabled.
 Backup hooks preserve the previous running state of the client and status

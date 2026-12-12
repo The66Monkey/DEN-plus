@@ -12,6 +12,59 @@ mkdir -p "$PLUS_DIR/private" "$CORE_DIR/home/boinc"
 fail() { printf '%s\n' "$*" >&2; exit 1; }
 systemctl() { printf '%s\n' "$*" >> "$CALLS"; }
 
+(
+    exec 8>"$TEMP/den.lock"
+    flock -x 8
+    (
+        exec 8>&-
+        exec 9>"$TEMP/den.lock"
+        touch "$TEMP/waiting"
+        boinc_refresh_wait_for_lock
+        touch "$TEMP/acquired"
+    ) &
+    waiter=$!
+    for _ in {1..100}; do
+        [[ ! -e "$TEMP/waiting" ]] || break
+        sleep 0.01
+    done
+    sleep 0.05
+    [[ -e "$TEMP/waiting" && ! -e "$TEMP/acquired" ]] ||
+        fail 'BOINC refresh did not wait for the DEN lock.'
+    flock -u 8
+    wait "$waiter"
+    [[ -e "$TEMP/acquired" ]] || fail 'BOINC refresh did not acquire the released lock.'
+)
+(
+    flock() { return 75; }
+    if (boinc_refresh_wait_for_lock) >"$TEMP/error" 2>&1; then
+        fail 'BOINC refresh ignored a lock timeout.'
+    fi
+    grep -Fq 'Timed out waiting' "$TEMP/error"
+    flock() { return 1; }
+    if (boinc_refresh_wait_for_lock) >"$TEMP/error" 2>&1; then
+        fail 'BOINC refresh ignored a lock error.'
+    fi
+    grep -Fq 'flock exit 1' "$TEMP/error"
+)
+
+(
+    PLUS_DIR="$ROOT"
+    unit_dir="$TEMP/systemd"
+    mkdir -p "$unit_dir"
+    restorecon() { :; }
+    boinc_gpu_shutdown_prepare "$unit_dir"
+    [[ ! -e "$unit_dir/den-boinc-gpu-power.service.d" ]]
+    touch "$unit_dir/den-boinc-gpu-power.service"
+    boinc_gpu_shutdown_prepare "$unit_dir"
+    cmp "$ROOT/templates/systemd/den-boinc-gpu-shutdown.conf" \
+        "$unit_dir/den-boinc-gpu-power.service.d/den-plus-shutdown.conf"
+    rm "$unit_dir/den-boinc-gpu-power.service.d/den-plus-shutdown.conf"
+    ln -s "$TEMP/other" "$unit_dir/den-boinc-gpu-power.service.d/den-plus-shutdown.conf"
+    if (boinc_gpu_shutdown_prepare "$unit_dir") >"$TEMP/error" 2>&1; then
+        fail 'Accepted symlinked BOINC GPU shutdown drop-in.'
+    fi
+)
+
 BOINC_ENABLED=no
 boinc_prepare
 boinc_start
