@@ -80,6 +80,27 @@ class StatusTests(unittest.TestCase):
             self.assertEqual(snapshot["status"], "paused")
             self.assertIn(reason, snapshot["cpu_pause"] + snapshot["gpu_pause"])
 
+    def test_compact_summary_preserves_status_and_warnings(self):
+        snapshot = self.collect()
+        snapshot["checked_at"] = "2026-12-17T14:36:47+00:00"
+        snapshot["gpus"] = [
+            {"runtime_state": "active", "temperature_c": 70.2},
+            {"runtime_state": "suspended"},
+        ]
+        self.assertEqual(
+            boinc.summary(snapshot),
+            "Running | GPU 70 C | GPU sleeping | Checked 2026-12-17 14:36 UTC",
+        )
+        snapshot["status"] = "unavailable"
+        snapshot["errors"] = ["RPC failed"]
+        snapshot["warnings"] = ["Telemetry failed"]
+        snapshot["gpus"] = [{"runtime_state": "active", "temperature_c": None}]
+        self.assertEqual(
+            boinc.summary(snapshot),
+            "Unavailable | GPU Not reported | Status error; open details | "
+            "Telemetry warning; open details | Checked 2026-12-17 14:36 UTC",
+        )
+
     def test_stopped_and_failed_client_are_not_reported_running(self):
         self.assertEqual(self.collect(service="inactive")["status"], "stopped")
         failed = self.collect(service="failed")

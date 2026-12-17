@@ -79,8 +79,10 @@ write_homepage_integration() (
                 description:"Chat and bridged email."},
             {label:"VidBee", enabled:($vidbee == "yes"), url:("https://vidbee." + $domain + "/"),
                 description:"Download video and audio."},
-            {label:"Inbuxa mail", enabled:($mail == "yes"), url:("https://webmail." + $domain + "/"),
-                description:("Mail, calendar, contacts and files; administration: https://admin." + $domain + "/")},
+            {label:"Inbuxa mail", enabled:($mail == "yes"), group:"inbuxa", url:("https://webmail." + $domain + "/"),
+                description:"Mail, calendar, contacts and files."},
+            {label:"Inbuxa mail administration", enabled:($mail == "yes"), group:"inbuxa", url:("https://admin." + $domain + "/"),
+                description:"Manage mail accounts and settings."},
             {label:"NVIDIA power policy", enabled:($power != ""), url:($docs + "ai.md"),
                 description:"Persistent GPU power limits; guide and CLI commands."}
         ] + (if $boinc_enabled == "yes" then [

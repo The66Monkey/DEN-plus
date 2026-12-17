@@ -202,25 +202,17 @@ def display(value, suffix="", precision=1):
 
 def summary(snapshot):
     parts = [snapshot["status"].capitalize()]
-    parts.extend(project["name"] or "Unnamed project" for project in snapshot["projects"])
-    active = [task for task in snapshot["tasks"] if task["active"]]
-    if active:
-        parts.append(display(active[0]["progress_pct"], "%", 2))
     for gpu in snapshot["gpus"]:
         if gpu.get("runtime_state") == "suspended":
             parts.append("GPU sleeping")
-            continue
-        parts.append(
-            "GPU " + display(gpu.get("utilization_pct"), "%", 0) + ", "
-            + display(gpu.get("temperature_c"), " C", 0) + ", "
-            + display(gpu.get("power_w"), " W", 0) + " / "
-            + display(gpu.get("power_limit_w"), " W cap", 0)
-        )
+        else:
+            parts.append("GPU " + display(gpu.get("temperature_c"), " C", 0))
     if snapshot["errors"]:
         parts.append("Status error; open details")
     if snapshot["warnings"]:
         parts.append("Telemetry warning; open details")
-    parts.append("Checked " + snapshot["checked_at"])
+    checked = datetime.fromisoformat(snapshot["checked_at"])
+    parts.append("Checked " + checked.strftime("%Y-%m-%d %H:%M UTC"))
     return " | ".join(parts)
 
 

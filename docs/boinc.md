@@ -30,11 +30,11 @@ limit.
 
 ## Homepage
 
-The enabled BOINC card shows status, project, task progress and available GPU
-utilization, temperature and power measurements, including the configured cap.
-Reload the homepage for the latest card summary. Open the card for task
-resources, elapsed/estimated remaining time, VRAM, host credits and pause
-reasons. The detail page reloads every 30 seconds; each snapshot is timestamped.
+The enabled BOINC card shows status, GPU temperature and the latest check time
+in UTC. Reload the homepage for the latest card summary. Open the card for
+projects, task progress, GPU utilization and power, resources, elapsed/estimated
+remaining time, VRAM, host credits and pause reasons. The detail page reloads
+every 30 seconds; each snapshot is timestamped.
 
 The collector uses read-only local BOINC RPCs and GPU counters. It never reads
 account keys or the GUI RPC password. No additional HTTP service, port or

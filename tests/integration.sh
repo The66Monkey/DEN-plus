@@ -222,14 +222,26 @@ jq -e '.title == "DEN+ functions" and any(.features[]; .label == "AI - Open WebU
 jq -e 'any(.features[]; .label == "Retrieval and memory" and
     .url == "https://github.com/The66Monkey/DEN-plus/blob/main/docs/retrieval.md")' \
     "$CORE_DIR/private/home-addon.json" >/dev/null
+jq -e '[.features[] | select(.group == "inbuxa") | .enabled] == [false, false]' \
+    "$CORE_DIR/private/home-addon.json" >/dev/null
+INBUXA_ENABLED=yes
+write_homepage_integration
+jq -e '[.features[] | select(.group == "inbuxa") | {enabled, url}] ==
+    [{enabled:true, url:("https://webmail." + $domain + "/")},
+     {enabled:true, url:("https://admin." + $domain + "/")}]' --arg domain "$DOMAIN" \
+    "$CORE_DIR/private/home-addon.json" >/dev/null
+grep -Fq "href=\"https://webmail.$DOMAIN/\"" "$CORE_DIR/home/index.html"
+grep -Fq "href=\"https://admin.$DOMAIN/\"" "$CORE_DIR/home/index.html"
+grep -Fq 'class="service-group"' "$CORE_DIR/home/index.html"
+INBUXA_ENABLED=no
 ! grep -Fq BOINC "$CORE_DIR/home/index.html" || fail 'Disabled BOINC is advertised on the homepage.'
 BOINC_ENABLED=yes
 mkdir -p "$DATA_DIR/cache/addons"
-printf '{"summary":"Running | PrimeGrid | 12.50%% | GPU 100%%, 70 C, 128 W / 135 W cap"}\n' \
+printf '{"summary":"Running | GPU 70 C | Checked 2026-12-17 14:36 UTC"}\n' \
     > "$DATA_DIR/cache/addons/den-plus-boinc-status.json"
 write_homepage_integration
 grep -Fq "https://home.$DOMAIN/boinc/" "$CORE_DIR/home/index.html"
-grep -Fq '12.50% | GPU 100%, 70 C, 128 W / 135 W cap' "$CORE_DIR/home/index.html"
+grep -Fq 'Running | GPU 70 C | Checked 2026-12-17 14:36 UTC' "$CORE_DIR/home/index.html"
 BOINC_ENABLED=no
 write_homepage_integration
 ! grep -Fq BOINC "$CORE_DIR/home/index.html" || fail 'Disabled BOINC retained its homepage card.'
